@@ -1,8 +1,11 @@
 ﻿package org.amnezia.awg.activity
 
 import android.os.Bundle
+import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -25,23 +28,18 @@ class AccountActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.account_screen)
+        setContentView(createContentView())
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         title = "Аккаунт"
-
-        serverField = findViewById(R.id.server_url)
-        usernameField = findViewById(R.id.username)
-        passwordField = findViewById(R.id.password)
-        statusText = findViewById(R.id.status_text)
 
         serverField.setText(FasonAccount.getServerUrl(this))
         val savedUser = FasonAccount.getUsername(this)
         if (!savedUser.isNullOrEmpty()) usernameField.setText(savedUser)
         refreshStatus()
 
-        findViewById<Button>(R.id.btn_login).setOnClickListener { doLogin() }
-        findViewById<Button>(R.id.btn_get_key).setOnClickListener { doGetKey() }
-        findViewById<Button>(R.id.btn_logout).setOnClickListener {
+        findViewById<Button>(VIEW_LOGIN).setOnClickListener { doLogin() }
+        findViewById<Button>(VIEW_GET_KEY).setOnClickListener { doGetKey() }
+        findViewById<Button>(VIEW_LOGOUT).setOnClickListener {
             FasonAccount.clearToken(this)
             refreshStatus("Вы вышли из аккаунта")
         }
@@ -60,8 +58,8 @@ class AccountActivity : AppCompatActivity() {
     }
 
     private fun setBusy(busy: Boolean) {
-        findViewById<Button>(R.id.btn_login).isEnabled = !busy
-        findViewById<Button>(R.id.btn_get_key).isEnabled = !busy
+        findViewById<Button>(VIEW_LOGIN).isEnabled = !busy
+        findViewById<Button>(VIEW_GET_KEY).isEnabled = !busy
     }
 
     private fun doLogin() {
@@ -127,5 +125,47 @@ class AccountActivity : AppCompatActivity() {
     private fun sanitizeName(name: String): String {
         val cleaned = name.replace(Regex("[^a-zA-Z0-9_\\-=+. ]"), "_").trim()
         return cleaned.ifEmpty { "FasonVPN" }.take(32)
+    }
+
+    private fun createContentView(): ScrollView {
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 20, 20, 20)
+        }
+        fun text(value: String, size: Float) = TextView(this).apply {
+            text = value
+            textSize = size
+        }
+        fun field(hint: String, type: Int) = EditText(this).apply {
+            this.hint = hint
+            inputType = type
+            isSingleLine = true
+        }
+        fun button(id: Int, label: String) = Button(this).apply {
+            this.id = id
+            text = label
+        }
+        content.addView(text("Аккаунт Fason / VPN", 22f))
+        content.addView(text("Войдите в аккаунт, чтобы получить VPN-ключ по подписке и загрузить его в приложение.", 14f))
+        serverField = field("Адрес сервера (https://...)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        usernameField = field("Логин", InputType.TYPE_CLASS_TEXT)
+        passwordField = field("Пароль", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        statusText = text("Статус: не выполнен вход", 14f)
+        content.addView(serverField)
+        content.addView(usernameField)
+        content.addView(passwordField)
+        content.addView(button(VIEW_LOGIN, "Войти"))
+        content.addView(button(VIEW_GET_KEY, "Получить VPN-ключ и импортировать"))
+        content.addView(button(VIEW_LOGOUT, "Выйти из аккаунта"))
+        content.addView(statusText)
+        scroll.addView(content)
+        return scroll
+    }
+
+    private companion object {
+        const val VIEW_LOGIN = 1001
+        const val VIEW_GET_KEY = 1002
+        const val VIEW_LOGOUT = 1003
     }
 }
