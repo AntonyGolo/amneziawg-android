@@ -3,9 +3,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
         android:id="@+id/menu_account"
+        android:icon="@drawable/ic_account"
         android:orderInCategory="900"
         android:title="Аккаунт"
-        app:showAsAction="never" />
+        app:showAsAction="always" />
     <item
         android:id="@+id/menu_settings"
         android:alphabeticShortcut="s"

@@ -77,10 +77,12 @@ class AccountActivity : AppCompatActivity() {
                 val result = withContext(Dispatchers.IO) {
                     FasonAccount.login(this@AccountActivity, server, username, password)
                 }
-                refreshStatus("Вход успешен (). Теперь можно получить VPN-ключ.")
+                refreshStatus("Вход выполнен. Теперь можно получить VPN-ключ.")
                 Toast.makeText(this@AccountActivity, "Вход выполнен", Toast.LENGTH_SHORT).show()
+                setResult(RESULT_OK)
+                finish()
             } catch (e: Throwable) {
-                refreshStatus("Ошибка входа: ")
+                refreshStatus("Ошибка входа: ${e.message ?: "неизвестная ошибка"}")
             } finally {
                 setBusy(false)
             }
