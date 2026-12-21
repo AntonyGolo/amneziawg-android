@@ -25,7 +25,7 @@ class AccountActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.account_activity)
+        setContentView(R.layout.account_screen)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         title = "Аккаунт"
 

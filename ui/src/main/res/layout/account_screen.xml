@@ -1,16 +1,7 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<layout xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <data>
-        <variable
-            name="unused"
-            type="java.lang.Object" />
-    </data>
-
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:contentDescription="@{unused.toString()}">
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -89,5 +80,4 @@
             android:paddingTop="16dp" />
 
     </LinearLayout>
-    </ScrollView>
-</layout>
+</ScrollView>
