@@ -45,8 +45,9 @@ object FasonAccount {
         val base = serverUrl.trim().trimEnd('/')
         val body = JSONObject().put("username", username).put("password", password).toString()
         val root = postJson("$base/api/auth/login", body, null)
-        val token = root.optString("token", "")
-        val user = root.optJSONObject("user")
+        val data = root.optJSONObject("data") ?: root
+        val token = data.optString("token", "")
+        val user = data.optJSONObject("user") ?: data
         if (token.isEmpty() || user == null) throw IllegalStateException(root.optString("error", "Login failed"))
         val role = user.optString("role", "user")
         val uname = user.optString("username", username)
