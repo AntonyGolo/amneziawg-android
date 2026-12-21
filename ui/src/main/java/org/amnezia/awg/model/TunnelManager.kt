@@ -95,6 +95,10 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             applicationScope.launch { UserKnobs.setLastUsedTunnel(value?.name) }
         }
 
+    suspend fun setLastUsedTunnel(tunnel: ObservableTunnel?) = withContext(Dispatchers.Main.immediate) {
+        lastUsedTunnel = tunnel
+    }
+
     suspend fun getTunnelConfig(tunnel: ObservableTunnel): Config = withContext(Dispatchers.Main.immediate) {
         tunnel.onConfigChanged(withContext(Dispatchers.IO) { configStore.load(tunnel.name) })!!
     }

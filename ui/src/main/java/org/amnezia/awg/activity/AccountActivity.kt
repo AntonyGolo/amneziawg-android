@@ -113,7 +113,7 @@ class AccountActivity : AppCompatActivity() {
                         } else throw e
                     }
                 }
-                Application.getTunnelManager().lastUsedTunnel = tunnel
+                Application.getTunnelManager().setLastUsedTunnel(tunnel)
                 refreshStatus("VPN-ключ получен и импортирован:  ().")
                 Toast.makeText(this@AccountActivity, "VPN-ключ импортирован", Toast.LENGTH_LONG).show()
             } catch (e: Throwable) {
