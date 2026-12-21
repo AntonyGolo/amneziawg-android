@@ -44,7 +44,7 @@ object FasonAccount {
     fun login(context: Context, serverUrl: String, username: String, password: String): LoginResult {
         val base = serverUrl.trim().trimEnd('/')
         val body = JSONObject().put("username", username).put("password", password).toString()
-        val root = postJson("/api/auth/login", body, null)
+        val root = postJson("$base/api/auth/login", body, null)
         val token = root.optString("token", "")
         val user = root.optJSONObject("user")
         if (token.isEmpty() || user == null) throw IllegalStateException(root.optString("error", "Login failed"))
@@ -57,7 +57,7 @@ object FasonAccount {
     fun fetchVpnKey(context: Context): VpnKeyResult {
         val base = getServerUrl(context)
         val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
-        val root = getJson("/api/subscription/vpn-key", token)
+        val root = getJson("$base/api/subscription/vpn-key", token)
         val data = root.optJSONObject("data") ?: throw IllegalStateException(root.optString("error", "No data"))
         val peer = data.optJSONObject("peer")
         val config = data.optString("config", "")
@@ -73,7 +73,7 @@ object FasonAccount {
     fun fetchEntitlements(context: Context): JSONObject {
         val base = getServerUrl(context)
         val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
-        val root = getJson("/api/subscription/entitlements", token)
+        val root = getJson("$base/api/subscription/entitlements", token)
         return root.optJSONObject("data") ?: JSONObject()
     }
 
@@ -85,7 +85,7 @@ object FasonAccount {
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
         conn.setRequestProperty("Accept", "application/json")
-        if (!token.isNullOrEmpty()) conn.setRequestProperty("Authorization", "Bearer ")
+        if (!token.isNullOrEmpty()) conn.setRequestProperty("Authorization", "Bearer $token")
         OutputStreamWriter(conn.outputStream).use { it.write(body) }
         return readResponse(conn)
     }
@@ -96,7 +96,7 @@ object FasonAccount {
         conn.connectTimeout = 15000
         conn.readTimeout = 20000
         conn.setRequestProperty("Accept", "application/json")
-        if (!token.isNullOrEmpty()) conn.setRequestProperty("Authorization", "Bearer ")
+        if (!token.isNullOrEmpty()) conn.setRequestProperty("Authorization", "Bearer $token")
         return readResponse(conn)
     }
 
