@@ -13,7 +13,7 @@ object FasonAccount {
     private const val KEY_TOKEN = "token"
     private const val KEY_USERNAME = "username"
 
-    private const val DEFAULT_SERVER = "http://157.22.205.217:32766"
+    private const val DEFAULT_SERVER = "https://gup.goloai.ru"
 
     fun getServerUrl(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SERVER, DEFAULT_SERVER)

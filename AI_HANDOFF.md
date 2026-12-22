@@ -9,7 +9,8 @@
 - Локальный путь: `D:\OSPanel\OSPanel_6.5.1\OSPanel\home\amneziawg-android`
 - Приложение: GOLOAi Android, fork AmneziaWG Android
 - Основной backend: `http://157.22.205.217:32766`
-- Основной production URL backend: `http://157.22.205.217:32766`
+- Основной production URL backend: `https://gup.goloai.ru` (nginx reverse proxy на сервере → `127.0.0.1:32766`)
+- `DEFAULT_SERVER` в `FasonAccount.kt` указывает на `https://gup.goloai.ru`
 - Production VPN panel работает за FasonRat proxy на `/vpn`
 
 ## Последнее состояние
@@ -183,12 +184,22 @@ ui/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 ui/src/main/res/drawable-xhdpi/banner.png
 ```
 
+Логотип в настройках (`@drawable/ic_icon`) — PNG в `drawable-ldpi..xxxhdpi` (копии launcher-иконок из квадратного SVG); старый вектор `drawable/ic_icon.xml` удалён.
+
+Текст импорта (`import_disclaimer`) в базовой и русской локали указывает на `goloai.ru`; `VersionPreference` открывает `https://goloai.ru/`.
+
 Исходные SVG пользователя:
 
 ```text
 C:\Users\GOLO\Downloads\deepseek_svg_20261221_00aa51.svg
 C:\Users\GOLO\Downloads\deepseek_svg_20261221_fa3ef9 (1).svg
 ```
+
+### Домен и reverse proxy
+
+- `https://gup.goloai.ru` → nginx на `157.22.205.217` → `http://127.0.0.1:32766`
+- Конфиг: `/etc/nginx/sites-available/gup.goloai.ru.conf`
+- Сертификат: Let's Encrypt (`certbot`, автопродление `certbot.timer`, webroot `/var/www/gup.goloai.ru`)
 
 SVG содержали web CSS animation и не используются напрямую в Android resources. Для APK были подготовлены статические PNG.
 
