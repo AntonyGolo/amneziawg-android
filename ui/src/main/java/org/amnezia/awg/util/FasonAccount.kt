@@ -41,17 +41,59 @@ object FasonAccount {
     data class LoginResult(val token: String, val username: String, val role: String)
     data class VpnKeyResult(val config: String, val name: String, val address: String, val publicKey: String)
 
-    fun login(context: Context, serverUrl: String, username: String, password: String): LoginResult {
+    sealed class LoginOutcome {
+        data class Success(val result: LoginResult) : LoginOutcome()
+        data class TwoFactorRequired(
+            val challenge: String,
+            val username: String,
+            val methods: List<String>
+        ) : LoginOutcome()
+    }
+
+    fun login(context: Context, serverUrl: String, username: String, password: String): LoginOutcome {
         val base = serverUrl.trim().trimEnd('/')
         val body = JSONObject().put("username", username).put("password", password).toString()
         val root = postJson("$base/api/auth/login", body, null)
+        if (root.optBoolean("twoFactorRequired", false)) {
+            val challenge = root.optString("challenge", "")
+            if (challenge.isEmpty()) throw IllegalStateException("Сервер не вернул 2FA challenge")
+            val methods = buildList {
+                val arr = root.optJSONArray("twoFactorMethods")
+                if (arr != null) for (i in 0 until arr.length()) add(arr.optString(i))
+            }
+            return LoginOutcome.TwoFactorRequired(
+                challenge = challenge,
+                username = root.optString("username", username),
+                methods = methods
+            )
+        }
+        val result = toLoginResult(root, username)
+        save(context, base, result.token, result.username)
+        return LoginOutcome.Success(result)
+    }
+
+    fun verifyTwoFactor(
+        context: Context,
+        serverUrl: String,
+        challenge: String,
+        code: String,
+        useBackupCode: Boolean = false
+    ): LoginResult {
+        val base = serverUrl.trim().trimEnd('/')
+        val endpoint = if (useBackupCode) "/api/auth/2fa/verify-backup-code" else "/api/auth/2fa/verify"
+        val body = JSONObject().put("challenge", challenge).put("code", code).toString()
+        val result = toLoginResult(postJson("$base$endpoint", body, null), "")
+        save(context, base, result.token, result.username)
+        return result
+    }
+
+    private fun toLoginResult(root: JSONObject, fallbackUsername: String): LoginResult {
         val data = root.optJSONObject("data") ?: root
         val token = data.optString("token", "")
         val user = data.optJSONObject("user") ?: data
-        if (token.isEmpty() || user == null) throw IllegalStateException(root.optString("error", "Login failed"))
+        if (token.isEmpty()) throw IllegalStateException(root.optString("error", "Login failed"))
         val role = user.optString("role", "user")
-        val uname = user.optString("username", username)
-        save(context, base, token, uname)
+        val uname = user.optString("username", fallbackUsername)
         return LoginResult(token, uname, role)
     }
 

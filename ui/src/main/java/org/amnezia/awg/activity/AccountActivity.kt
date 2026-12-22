@@ -1,8 +1,10 @@
-﻿package org.amnezia.awg.activity
+package org.amnezia.awg.activity
 
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -11,7 +13,6 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import org.amnezia.awg.Application
-import org.amnezia.awg.R
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.util.FasonAccount
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,12 @@ class AccountActivity : AppCompatActivity() {
     private lateinit var serverField: EditText
     private lateinit var usernameField: EditText
     private lateinit var passwordField: EditText
+    private lateinit var codeField: EditText
+    private lateinit var backupCodeCheck: CheckBox
+    private lateinit var verifyButton: Button
     private lateinit var statusText: TextView
+
+    private var pendingChallenge: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +44,7 @@ class AccountActivity : AppCompatActivity() {
         refreshStatus()
 
         findViewById<Button>(VIEW_LOGIN).setOnClickListener { doLogin() }
+        verifyButton.setOnClickListener { doVerify() }
         findViewById<Button>(VIEW_GET_KEY).setOnClickListener { doGetKey() }
         findViewById<Button>(VIEW_LOGOUT).setOnClickListener {
             FasonAccount.clearToken(this)
@@ -53,13 +60,36 @@ class AccountActivity : AppCompatActivity() {
     private fun refreshStatus(extra: String? = null) {
         val user = FasonAccount.getUsername(this)
         val token = FasonAccount.getToken(this)
-        val base = if (!token.isNullOrEmpty() && !user.isNullOrEmpty()) "Вход выполнен: " else "Статус: не выполнен вход"
-        statusText.text = if (extra.isNullOrEmpty()) base else "\n"
+        val base = if (!token.isNullOrEmpty() && !user.isNullOrEmpty()) {
+            "Вход выполнен: $user"
+        } else {
+            "Статус: не выполнен вход"
+        }
+        statusText.text = if (extra.isNullOrEmpty()) base else "$base\n$extra"
     }
 
     private fun setBusy(busy: Boolean) {
         findViewById<Button>(VIEW_LOGIN).isEnabled = !busy
+        verifyButton.isEnabled = !busy
         findViewById<Button>(VIEW_GET_KEY).isEnabled = !busy
+        findViewById<Button>(VIEW_LOGOUT).isEnabled = !busy
+    }
+
+    private fun showTwoFactor(visible: Boolean) {
+        val visibility = if (visible) View.VISIBLE else View.GONE
+        codeField.visibility = visibility
+        backupCodeCheck.visibility = visibility
+        verifyButton.visibility = visibility
+    }
+
+    private fun completeLogin(username: String, serverUrl: String) {
+        FasonAccount.save(this, serverUrl, FasonAccount.getToken(this), username)
+        showTwoFactor(false)
+        pendingChallenge = null
+        refreshStatus("Теперь можно получить VPN-ключ.")
+        Toast.makeText(this, "Вход выполнен", Toast.LENGTH_SHORT).show()
+        setResult(RESULT_OK)
+        finish()
     }
 
     private fun doLogin() {
@@ -74,15 +104,55 @@ class AccountActivity : AppCompatActivity() {
         statusText.text = "Вход..."
         lifecycleScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
+                val outcome = withContext(Dispatchers.IO) {
                     FasonAccount.login(this@AccountActivity, server, username, password)
                 }
-                refreshStatus("Вход выполнен. Теперь можно получить VPN-ключ.")
-                Toast.makeText(this@AccountActivity, "Вход выполнен", Toast.LENGTH_SHORT).show()
-                setResult(RESULT_OK)
-                finish()
+                when (outcome) {
+                    is FasonAccount.LoginOutcome.Success -> completeLogin(outcome.result.username, server)
+                    is FasonAccount.LoginOutcome.TwoFactorRequired -> {
+                        pendingChallenge = outcome.challenge
+                        showTwoFactor(true)
+                        statusText.text = "Требуется двухфакторная аутентификация. " +
+                                "Введите код из приложения-аутентификатора."
+                    }
+                }
             } catch (e: Throwable) {
                 refreshStatus("Ошибка входа: ${e.message ?: "неизвестная ошибка"}")
+            } finally {
+                setBusy(false)
+            }
+        }
+    }
+
+    private fun doVerify() {
+        val challenge = pendingChallenge
+        if (challenge.isNullOrEmpty()) {
+            Toast.makeText(this, "Сначала выполните вход", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val server = serverField.text.toString().trim().trimEnd('/')
+        val code = codeField.text.toString().trim()
+        if (code.isEmpty()) {
+            Toast.makeText(this, "Введите код подтверждения", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val useBackupCode = backupCodeCheck.isChecked
+        setBusy(true)
+        statusText.text = "Проверяем код..."
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    FasonAccount.verifyTwoFactor(
+                        this@AccountActivity,
+                        server,
+                        challenge,
+                        code,
+                        useBackupCode
+                    )
+                }
+                completeLogin(result.username, server)
+            } catch (e: Throwable) {
+                refreshStatus("Ошибка подтверждения: ${e.message ?: "неизвестная ошибка"}")
             } finally {
                 setBusy(false)
             }
@@ -114,10 +184,10 @@ class AccountActivity : AppCompatActivity() {
                     }
                 }
                 Application.getTunnelManager().setLastUsedTunnel(tunnel)
-                refreshStatus("VPN-ключ получен и импортирован:  ().")
+                refreshStatus("VPN-ключ получен и импортирован: $tunnelName")
                 Toast.makeText(this@AccountActivity, "VPN-ключ импортирован", Toast.LENGTH_LONG).show()
             } catch (e: Throwable) {
-                refreshStatus("Ошибка: ")
+                refreshStatus("Ошибка: ${e.message ?: "неизвестная ошибка"}")
             } finally {
                 setBusy(false)
             }
@@ -153,14 +223,26 @@ class AccountActivity : AppCompatActivity() {
         serverField = field("Адрес сервера (https://...)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         usernameField = field("Логин", InputType.TYPE_CLASS_TEXT)
         passwordField = field("Пароль", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        codeField = field(
+            "Код 2FA из приложения-аутентификатора",
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        )
+        backupCodeCheck = CheckBox(this).apply {
+            text = "Использовать резервный код"
+        }
+        verifyButton = button(VIEW_VERIFY, "Подтвердить код")
         statusText = text("Статус: не выполнен вход", 14f)
         content.addView(serverField)
         content.addView(usernameField)
         content.addView(passwordField)
         content.addView(button(VIEW_LOGIN, "Войти"))
+        content.addView(codeField)
+        content.addView(backupCodeCheck)
+        content.addView(verifyButton)
         content.addView(button(VIEW_GET_KEY, "Получить VPN-ключ и импортировать"))
         content.addView(button(VIEW_LOGOUT, "Выйти из аккаунта"))
         content.addView(statusText)
+        showTwoFactor(false)
         scroll.addView(content)
         return scroll
     }
@@ -169,5 +251,6 @@ class AccountActivity : AppCompatActivity() {
         const val VIEW_LOGIN = 1001
         const val VIEW_GET_KEY = 1002
         const val VIEW_LOGOUT = 1003
+        const val VIEW_VERIFY = 1004
     }
 }

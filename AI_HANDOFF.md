@@ -72,6 +72,32 @@ ui/src/main/java/org/amnezia/awg/util/FasonAccount.kt
 
 APK поддерживает также старый формат ответа, где `token` находится на верхнем уровне.
 
+### 2FA
+
+`FasonAccount.login()` возвращает `LoginOutcome`:
+
+- `LoginOutcome.Success(result)` — вход завершён, токен сохранён;
+- `LoginOutcome.TwoFactorRequired(challenge, username, methods)` — сервер вернул `twoFactorRequired: true`, `challenge`, `twoFactorMethods`.
+
+Подтверждение кода:
+
+```kotlin
+FasonAccount.verifyTwoFactor(context, serverUrl, challenge, code, useBackupCode = false)
+```
+
+Endpoints:
+
+```http
+POST /api/auth/2fa/verify
+POST /api/auth/2fa/verify-backup-code
+```
+
+Body: `{ "challenge": "...", "code": "..." }`. Ответ `{ success: true, data: { token, username, role, ... } }`, токен сохраняется в `SharedPreferences`.
+
+В `AccountActivity` после ответа `TwoFactorRequired` показываются поле кода, чекбокс «Использовать резервный код» и кнопка «Подтвердить код». После успешного подтверждения Activity закрывается так же, как при обычном входе.
+
+`trustDevice` / `trustToken` в APK пока не используются.
+
 ### Экран аккаунта
 
 Файл:
@@ -313,7 +339,7 @@ Production API возвращает token в `root.data.token`.
 
 ## Известные ограничения
 
-- 2FA login flow в APK пока не реализован. Если backend отвечает `twoFactorRequired: true`, приложение не показывает экран ввода кода.
+- 2FA login flow реализован (TOTP-код и резервный код), но без запоминания устройства (`trustDevice`/`trustToken`).
 - Ошибка camera encoder была сознательно отложена по запросу пользователя.
 - SVG-анимации в launcher не работают как animation; используются статические PNG.
 - В некоторых локалях старые переводы всё ещё содержат слово `AmneziaWG`. Базовая и русская локали для основного брендинга обновлены.
@@ -327,7 +353,7 @@ Production API возвращает token в `root.data.token`.
 3. Проверить вход пользователем без 2FA.
 4. Проверить получение VPN-конфига пользователем с активной подпиской.
 5. Проверить отказ `/api/subscription/vpn-key` при истёкшей подписке.
-6. Добавить 2FA flow в `AccountActivity` и `FasonAccount`.
+6. Проверить вход пользователем с включённой 2FA (TOTP и резервный код); при необходимости добавить `trustDevice`.
 7. Перевести backend на HTTPS.
 8. После этого убрать `android:usesCleartextTraffic`.
 9. Отдельно вернуться к ошибке camera encoder.
