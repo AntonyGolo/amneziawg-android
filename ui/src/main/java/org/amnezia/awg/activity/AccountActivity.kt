@@ -22,7 +22,6 @@ import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
 
 class AccountActivity : AppCompatActivity() {
-    private lateinit var serverField: EditText
     private lateinit var usernameField: EditText
     private lateinit var passwordField: EditText
     private lateinit var codeField: EditText
@@ -36,9 +35,8 @@ class AccountActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(createContentView())
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        title = "Аккаунт"
+        title = "Аккаунт GOLOAi"
 
-        serverField.setText(FasonAccount.getServerUrl(this))
         val savedUser = FasonAccount.getUsername(this)
         if (!savedUser.isNullOrEmpty()) usernameField.setText(savedUser)
         refreshStatus()
@@ -68,6 +66,8 @@ class AccountActivity : AppCompatActivity() {
         statusText.text = if (extra.isNullOrEmpty()) base else "$base\n$extra"
     }
 
+    private fun serverUrl(): String = FasonAccount.getServerUrl(this).trim().trimEnd('/')
+
     private fun setBusy(busy: Boolean) {
         findViewById<Button>(VIEW_LOGIN).isEnabled = !busy
         verifyButton.isEnabled = !busy
@@ -93,11 +93,11 @@ class AccountActivity : AppCompatActivity() {
     }
 
     private fun doLogin() {
-        val server = serverField.text.toString().trim().trimEnd('/')
+        val server = serverUrl()
         val username = usernameField.text.toString().trim()
         val password = passwordField.text.toString()
-        if (server.isEmpty() || username.isEmpty() || password.isEmpty()) {
-            Toast.makeText(this, "Заполните сервер, логин и пароль", Toast.LENGTH_SHORT).show()
+        if (username.isEmpty() || password.isEmpty()) {
+            Toast.makeText(this, "Заполните логин и пароль", Toast.LENGTH_SHORT).show()
             return
         }
         setBusy(true)
@@ -130,7 +130,7 @@ class AccountActivity : AppCompatActivity() {
             Toast.makeText(this, "Сначала выполните вход", Toast.LENGTH_SHORT).show()
             return
         }
-        val server = serverField.text.toString().trim().trimEnd('/')
+        val server = serverUrl()
         val code = codeField.text.toString().trim()
         if (code.isEmpty()) {
             Toast.makeText(this, "Введите код подтверждения", Toast.LENGTH_SHORT).show()
@@ -160,10 +160,6 @@ class AccountActivity : AppCompatActivity() {
     }
 
     private fun doGetKey() {
-        val server = serverField.text.toString().trim().trimEnd('/')
-        if (server.isNotEmpty()) {
-            FasonAccount.save(this, server, FasonAccount.getToken(this), FasonAccount.getUsername(this))
-        }
         setBusy(true)
         statusText.text = "Получаем VPN-ключ по подписке..."
         lifecycleScope.launch {
@@ -218,9 +214,8 @@ class AccountActivity : AppCompatActivity() {
             this.id = id
             text = label
         }
-        content.addView(text("Аккаунт Fason / VPN", 22f))
+        content.addView(text("Аккаунт GOLOAi / VPN", 22f))
         content.addView(text("Войдите в аккаунт, чтобы получить VPN-ключ по подписке и загрузить его в приложение.", 14f))
-        serverField = field("Адрес сервера (https://...)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         usernameField = field("Логин", InputType.TYPE_CLASS_TEXT)
         passwordField = field("Пароль", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         codeField = field(
@@ -232,7 +227,6 @@ class AccountActivity : AppCompatActivity() {
         }
         verifyButton = button(VIEW_VERIFY, "Подтвердить код")
         statusText = text("Статус: не выполнен вход", 14f)
-        content.addView(serverField)
         content.addView(usernameField)
         content.addView(passwordField)
         content.addView(button(VIEW_LOGIN, "Войти"))
