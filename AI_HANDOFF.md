@@ -10,7 +10,7 @@
 - Приложение: GOLOAi Android, fork AmneziaWG Android
 - Основной backend: `http://157.22.205.217:32766`
 - Основной production URL backend: `https://gup.goloai.ru` (nginx reverse proxy на сервере → `127.0.0.1:32766`)
-- `DEFAULT_SERVER` в `FasonAccount.kt` указывает на `https://gup.goloai.ru`
+- `DEFAULT_SERVER` в `FasonAccount.kt` указывает на `https://gup.goloai.ru`; `getServerUrl()` всегда возвращает его, поле URL в экране аккаунта скрыто (заголовок — «Аккаунт GOLOAi / VPN»)
 - Production VPN panel работает за FasonRat proxy на `/vpn`
 
 ## Последнее состояние
