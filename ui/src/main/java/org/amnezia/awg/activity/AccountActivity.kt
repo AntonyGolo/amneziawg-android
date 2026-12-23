@@ -1,24 +1,35 @@
 package org.amnezia.awg.activity
 
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import org.amnezia.awg.Application
-import org.amnezia.awg.config.Config
-import org.amnezia.awg.util.FasonAccount
+import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.amnezia.awg.Application
+import org.amnezia.awg.R
+import org.amnezia.awg.config.Config
+import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiPalette
+import org.amnezia.awg.util.GoloAiTheme
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
 
@@ -30,8 +41,13 @@ class AccountActivity : AppCompatActivity() {
     private lateinit var backupCodeCheck: CheckBox
     private lateinit var verifyButton: Button
     private lateinit var statusText: TextView
+    private lateinit var statusBadge: TextView
+    private lateinit var twoFactorCard: LinearLayout
 
     private var pendingChallenge: String? = null
+    private var animateIndex = 0
+
+    private val pal: GoloAiPalette by lazy { GoloAiTheme.palette(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,12 +115,16 @@ class AccountActivity : AppCompatActivity() {
     private fun refreshStatus(extra: String? = null) {
         val user = FasonAccount.getUsername(this)
         val token = FasonAccount.getToken(this)
-        val base = if (!token.isNullOrEmpty() && !user.isNullOrEmpty()) {
+        val logged = !token.isNullOrEmpty() && !user.isNullOrEmpty()
+        val base = if (logged) {
             "Вход выполнен: $user"
         } else {
             "Статус: не выполнен вход"
         }
         statusText.text = if (extra.isNullOrEmpty()) base else "$base\n$extra"
+        statusBadge.text = if (logged) "Авторизован" else "Не авторизован"
+        statusBadge.setTextColor(if (logged) pal.enabledText else pal.disabledText)
+        statusBadge.background = pill(if (logged) pal.enabledBg else pal.disabledBg)
     }
 
     private fun serverUrl(): String = FasonAccount.getServerUrl(this).trim().trimEnd('/')
@@ -117,10 +137,7 @@ class AccountActivity : AppCompatActivity() {
     }
 
     private fun showTwoFactor(visible: Boolean) {
-        val visibility = if (visible) View.VISIBLE else View.GONE
-        codeField.visibility = visibility
-        backupCodeCheck.visibility = visibility
-        verifyButton.visibility = visibility
+        twoFactorCard.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
     private fun completeLogin(username: String, serverUrl: String) {
@@ -238,52 +255,232 @@ class AccountActivity : AppCompatActivity() {
         return cleaned.ifEmpty { "GOLOAiVPN" }.take(15)
     }
 
+    // ---- UI ----
+
     private fun createContentView(): ScrollView {
-        val scroll = ScrollView(this)
+        animateIndex = 0
+        val scroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 20, 20, 20)
+            setPadding(dp(16), dp(12), dp(16), dp(28))
+            setBackgroundColor(pal.bg)
         }
-        fun text(value: String, size: Float) = TextView(this).apply {
-            text = value
-            textSize = size
+
+        content.addView(headerCard())
+
+        content.addView(sectionTitle("СТАТУС"))
+        statusText = textView("Статус: не выполнен вход", 14f, pal.textPrimary)
+        statusBadge = badge("Не авторизован", pal.disabledBg, pal.disabledText)
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        fun field(hint: String, type: Int) = EditText(this).apply {
-            this.hint = hint
-            inputType = type
-            isSingleLine = true
-        }
-        fun button(id: Int, label: String) = Button(this).apply {
-            this.id = id
-            text = label
-        }
-        content.addView(text("Аккаунт GOLOAi / VPN", 22f))
-        content.addView(text("Войдите в аккаунт, чтобы получить VPN-ключ по подписке и загрузить его в приложение.", 14f))
+        statusRow.addView(
+            statusText,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        statusRow.addView(statusBadge)
+        val statusCard = cardLayout()
+        statusCard.addView(statusRow)
+        content.addView(statusCard)
+        animateIn(statusCard)
+
+        content.addView(sectionTitle("ВХОД"))
+        val loginCard = cardLayout()
         usernameField = field("Логин", InputType.TYPE_CLASS_TEXT)
         passwordField = field("Пароль", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        loginButton = primaryButton(VIEW_LOGIN, "Войти") { }
+        loginCard.addView(usernameField)
+        loginCard.addView(passwordField)
+        loginCard.addView(loginButton)
+        content.addView(loginCard)
+        animateIn(loginCard)
+
         codeField = field(
             "Код 2FA из приложения-аутентификатора",
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
         )
         backupCodeCheck = CheckBox(this).apply {
             text = "Использовать резервный код"
+            textSize = 14f
+            setTextColor(pal.textPrimary)
+            buttonTintList = ColorStateList.valueOf(pal.accent)
+            setPadding(0, dp(4), 0, dp(4))
         }
-        verifyButton = button(VIEW_VERIFY, "Подтвердить код")
-        statusText = text("Статус: не выполнен вход", 14f)
-        loginButton = button(VIEW_LOGIN, "Войти")
-        content.addView(usernameField)
-        content.addView(passwordField)
-        content.addView(loginButton)
-        content.addView(codeField)
-        content.addView(backupCodeCheck)
-        content.addView(verifyButton)
-        content.addView(button(VIEW_GET_KEY, "Получить VPN-ключ и импортировать"))
-        content.addView(button(VIEW_PLANS, "Тарифы и функции"))
-        content.addView(button(VIEW_LOGOUT, "Выйти из аккаунта"))
-        content.addView(statusText)
+        verifyButton = primaryButton(VIEW_VERIFY, "Подтвердить код") { }
+
+        twoFactorCard = cardLayout()
+        twoFactorCard.addView(textView("Двухфакторная аутентификация", 15f, pal.textPrimary, bold = true))
+        twoFactorCard.addView(textView("Введите код из приложения-аутентификатора или резервный код.", 12f, pal.textSecondary))
+        twoFactorCard.addView(codeField)
+        twoFactorCard.addView(backupCodeCheck)
+        twoFactorCard.addView(verifyButton)
+        content.addView(twoFactorCard)
+        animateIn(twoFactorCard)
+
+        content.addView(sectionTitle("ДЕЙСТВИЯ"))
+        val actionsCard = cardLayout()
+        actionsCard.addView(
+            primaryButton(VIEW_GET_KEY, "Получить VPN-ключ и импортировать") { }
+        )
+        actionsCard.addView(
+            secondaryButton(VIEW_PLANS, "Тарифы и функции") { }
+        )
+        actionsCard.addView(
+            secondaryButton(VIEW_LOGOUT, "Выйти из аккаунта") { }
+        )
+        content.addView(actionsCard)
+        animateIn(actionsCard)
+
         showTwoFactor(false)
         scroll.addView(content)
         return scroll
+    }
+
+    private fun headerCard(): View {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(pal.headerStart, pal.headerEnd)
+            ).apply { cornerRadius = dp(22).toFloat() }
+            elevation = dp(4).toFloat()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+        }
+        val icon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_account_animated)
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(14) }
+        }
+        (icon.drawable as? Animatable)?.start()
+        header.addView(icon)
+
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(textView("GOLOAi", 21f, pal.onHeader, bold = true))
+        column.addView(textView("Аккаунт и VPN-ключ по подписке", 13f, pal.onHeaderSoft))
+        header.addView(column)
+        return header
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun textView(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        this.text = text
+        textSize = size
+        setTextColor(color)
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(3), 0, dp(3))
+    }
+
+    private fun sectionTitle(text: String) = TextView(this).apply {
+        this.text = text
+        textSize = 12f
+        letterSpacing = 0.08f
+        setTextColor(pal.textSecondary)
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(18), 0, dp(8))
+    }
+
+    private fun field(hint: String, type: Int) = EditText(this).apply {
+        this.hint = hint
+        inputType = type
+        isSingleLine = true
+        textSize = 15f
+        setTextColor(pal.textPrimary)
+        setHintTextColor(pal.textSecondary)
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(pal.chipBg)
+            setStroke(dp(1), pal.cardStroke)
+        }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) }
+    }
+
+    private fun cardLayout() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(18).toFloat()
+            setColor(pal.card)
+            setStroke(dp(1), pal.cardStroke)
+        }
+        elevation = dp(1).toFloat()
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) }
+    }
+
+    private fun pill(bg: Int) = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(999).toFloat()
+        setColor(bg)
+    }
+
+    private fun badge(text: String, bg: Int, fg: Int) = TextView(this).apply {
+        this.text = text
+        textSize = 12f
+        setTextColor(fg)
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        background = pill(bg)
+    }
+
+    private fun primaryButton(id: Int, label: String, onClick: () -> Unit) = MaterialButton(this).apply {
+        this.id = id
+        text = label
+        isAllCaps = false
+        cornerRadius = dp(14)
+        backgroundTintList = ColorStateList.valueOf(pal.accent)
+        setTextColor(pal.onAccent)
+        insetTop = 0
+        insetBottom = 0
+        minHeight = dp(48)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun secondaryButton(id: Int, label: String, onClick: () -> Unit) = MaterialButton(this).apply {
+        this.id = id
+        text = label
+        isAllCaps = false
+        cornerRadius = dp(14)
+        backgroundTintList = ColorStateList.valueOf(pal.chipBg)
+        setTextColor(pal.textPrimary)
+        strokeColor = ColorStateList.valueOf(pal.cardStroke)
+        strokeWidth = dp(1)
+        insetTop = 0
+        insetBottom = 0
+        minHeight = dp(46)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun animateIn(view: View) {
+        view.alpha = 0f
+        view.translationY = dp(16).toFloat()
+        view.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setStartDelay((animateIndex++ * 55L).coerceAtMost(420L))
+            .setDuration(300L)
+            .start()
     }
 
     private companion object {
