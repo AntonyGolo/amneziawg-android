@@ -111,6 +111,25 @@ object FasonAccount {
         )
     }
 
+    fun isSessionValid(context: Context): Boolean {
+        val token = getToken(context) ?: return false
+        val conn = (URL("${getServerUrl(context)}/api/auth/me").openConnection() as HttpURLConnection)
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 20000
+        conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        return try {
+            when (val code = conn.responseCode) {
+                401, 403 -> false
+                in 200..299 -> true
+                else -> throw IllegalStateException("HTTP $code")
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun fetchEntitlements(context: Context): JSONObject {
         val base = getServerUrl(context)
         val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")

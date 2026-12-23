@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets
 class AccountActivity : AppCompatActivity() {
     private lateinit var usernameField: EditText
     private lateinit var passwordField: EditText
+    private lateinit var loginButton: Button
     private lateinit var codeField: EditText
     private lateinit var backupCodeCheck: CheckBox
     private lateinit var verifyButton: Button
@@ -39,14 +40,50 @@ class AccountActivity : AppCompatActivity() {
 
         val savedUser = FasonAccount.getUsername(this)
         if (!savedUser.isNullOrEmpty()) usernameField.setText(savedUser)
-        refreshStatus()
 
-        findViewById<Button>(VIEW_LOGIN).setOnClickListener { doLogin() }
+        if (hasSavedSession()) {
+            showLoginForm(false)
+            refreshStatus("Проверяем сохранённый вход...")
+            validateSavedSession()
+        } else {
+            showLoginForm(true)
+            refreshStatus()
+        }
+
+        loginButton.setOnClickListener { doLogin() }
         verifyButton.setOnClickListener { doVerify() }
         findViewById<Button>(VIEW_GET_KEY).setOnClickListener { doGetKey() }
         findViewById<Button>(VIEW_LOGOUT).setOnClickListener {
             FasonAccount.clearToken(this)
+            passwordField.setText("")
+            showLoginForm(true)
             refreshStatus("Вы вышли из аккаунта")
+        }
+    }
+
+    private fun hasSavedSession(): Boolean = !FasonAccount.getToken(this).isNullOrEmpty()
+
+    private fun showLoginForm(visible: Boolean) {
+        val visibility = if (visible) View.VISIBLE else View.GONE
+        usernameField.visibility = visibility
+        passwordField.visibility = visibility
+        loginButton.visibility = visibility
+    }
+
+    private fun validateSavedSession() {
+        lifecycleScope.launch {
+            try {
+                val valid = withContext(Dispatchers.IO) { FasonAccount.isSessionValid(this@AccountActivity) }
+                if (valid) {
+                    refreshStatus("Нажмите «Получить VPN-ключ и импортировать», чтобы загрузить ключ.")
+                } else {
+                    FasonAccount.clearToken(this@AccountActivity)
+                    showLoginForm(true)
+                    refreshStatus("Сессия истекла, войдите снова")
+                }
+            } catch (e: Throwable) {
+                refreshStatus("Не удалось проверить сессию: ${e.message ?: "неизвестная ошибка"}")
+            }
         }
     }
 
@@ -69,7 +106,7 @@ class AccountActivity : AppCompatActivity() {
     private fun serverUrl(): String = FasonAccount.getServerUrl(this).trim().trimEnd('/')
 
     private fun setBusy(busy: Boolean) {
-        findViewById<Button>(VIEW_LOGIN).isEnabled = !busy
+        loginButton.isEnabled = !busy
         verifyButton.isEnabled = !busy
         findViewById<Button>(VIEW_GET_KEY).isEnabled = !busy
         findViewById<Button>(VIEW_LOGOUT).isEnabled = !busy
@@ -85,6 +122,7 @@ class AccountActivity : AppCompatActivity() {
     private fun completeLogin(username: String, serverUrl: String) {
         FasonAccount.save(this, serverUrl, FasonAccount.getToken(this), username)
         showTwoFactor(false)
+        showLoginForm(false)
         pendingChallenge = null
         refreshStatus("Теперь можно получить VPN-ключ.")
         Toast.makeText(this, "Вход выполнен", Toast.LENGTH_SHORT).show()
@@ -227,9 +265,10 @@ class AccountActivity : AppCompatActivity() {
         }
         verifyButton = button(VIEW_VERIFY, "Подтвердить код")
         statusText = text("Статус: не выполнен вход", 14f)
+        loginButton = button(VIEW_LOGIN, "Войти")
         content.addView(usernameField)
         content.addView(passwordField)
-        content.addView(button(VIEW_LOGIN, "Войти"))
+        content.addView(loginButton)
         content.addView(codeField)
         content.addView(backupCodeCheck)
         content.addView(verifyButton)
