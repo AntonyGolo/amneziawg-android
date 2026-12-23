@@ -30,6 +30,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
+    signingConfigs {
+        // Стабильный debug-ключ из репозитория: CI-раннеры создают новый
+        // debug.keystore на каждый запуск, из-за чего новый APK нельзя
+        // установить поверх предыдущего.
+        create("debugStable") {
+            storeFile = rootProject.file("keystore/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -46,6 +57,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            signingConfig = signingConfigs.getByName("debugStable")
         }
         create("googleplay") {
             initWith(getByName("release"))
