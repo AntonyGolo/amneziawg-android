@@ -4,38 +4,46 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
-import android.widget.ArrayAdapter
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.button.MaterialButton
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.amnezia.awg.R
 import org.amnezia.awg.util.FasonAccount
 import org.amnezia.awg.util.FasonBilling
 
 class PlansActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
+    private lateinit var rootScroll: ScrollView
     private var loading = false
     private var loggedIn = false
+    private var animateIndex = 0
 
     private var packages: List<FasonBilling.FeaturePackage> = emptyList()
     private var grants: List<FasonBilling.FeatureGrant> = emptyList()
@@ -49,6 +57,78 @@ class PlansActivity : AppCompatActivity() {
     private var pendingScreenshotMime = "image/jpeg"
     private var screenshotLabel: TextView? = null
 
+    private data class Palette(
+        val bg: Int,
+        val card: Int,
+        val cardStroke: Int,
+        val textPrimary: Int,
+        val textSecondary: Int,
+        val accent: Int,
+        val onAccent: Int,
+        val chipBg: Int,
+        val chipText: Int,
+        val badgeBg: Int,
+        val badgeText: Int,
+        val enabledBg: Int,
+        val enabledText: Int,
+        val disabledBg: Int,
+        val disabledText: Int,
+        val headerStart: Int,
+        val headerEnd: Int,
+        val onHeader: Int,
+        val onHeaderSoft: Int
+    )
+
+    private val darkPalette = Palette(
+        bg = 0xFF101216.toInt(),
+        card = 0xFF1A1D24.toInt(),
+        cardStroke = 0xFF2A2F3A.toInt(),
+        textPrimary = 0xFFF2F4F8.toInt(),
+        textSecondary = 0xFFA6AEBD.toInt(),
+        accent = 0xFF4C8DFF.toInt(),
+        onAccent = 0xFF08111F.toInt(),
+        chipBg = 0xFF232A36.toInt(),
+        chipText = 0xFFC7D0E0.toInt(),
+        badgeBg = 0xFF1D2B45.toInt(),
+        badgeText = 0xFF9CC0FF.toInt(),
+        enabledBg = 0xFF163D2A.toInt(),
+        enabledText = 0xFF4ADE80.toInt(),
+        disabledBg = 0xFF23262D.toInt(),
+        disabledText = 0xFF8B93A1.toInt(),
+        headerStart = 0xFF1E3A8A.toInt(),
+        headerEnd = 0xFF4C1D95.toInt(),
+        onHeader = 0xFFFFFFFF.toInt(),
+        onHeaderSoft = 0xFFD5D9F5.toInt()
+    )
+
+    private val lightPalette = Palette(
+        bg = 0xFFF6F7FB.toInt(),
+        card = 0xFFFFFFFF.toInt(),
+        cardStroke = 0xFFE3E6EE.toInt(),
+        textPrimary = 0xFF14171C.toInt(),
+        textSecondary = 0xFF5B6472.toInt(),
+        accent = 0xFF1F6FEB.toInt(),
+        onAccent = 0xFFFFFFFF.toInt(),
+        chipBg = 0xFFEEF1F7.toInt(),
+        chipText = 0xFF3B4452.toInt(),
+        badgeBg = 0xFFE8F0FE.toInt(),
+        badgeText = 0xFF1F5FCC.toInt(),
+        enabledBg = 0xFFE3F6EA.toInt(),
+        enabledText = 0xFF1B7F3A.toInt(),
+        disabledBg = 0xFFF0F1F4.toInt(),
+        disabledText = 0xFF8A9099.toInt(),
+        headerStart = 0xFF1F6FEB.toInt(),
+        headerEnd = 0xFF6D28D9.toInt(),
+        onHeader = 0xFFFFFFFF.toInt(),
+        onHeaderSoft = 0xFFE3E8FF.toInt()
+    )
+
+    private val pal: Palette by lazy {
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        if (night) darkPalette else lightPalette
+    }
+
     private val pickScreenshot = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) readScreenshot(uri)
     }
@@ -57,13 +137,14 @@ class PlansActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         title = "Тарифы и функции"
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        val scroll = ScrollView(this)
+        rootScroll = ScrollView(this).apply { setBackgroundColor(pal.bg) }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(24))
+            setPadding(dp(16), dp(12), dp(16), dp(28))
+            setBackgroundColor(pal.bg)
         }
-        scroll.addView(content)
-        setContentView(scroll)
+        rootScroll.addView(content)
+        setContentView(rootScroll)
         renderLoading()
     }
 
@@ -124,31 +205,34 @@ class PlansActivity : AppCompatActivity() {
 
     private fun renderLoading() {
         content.removeAllViews()
-        content.addView(textView("Загрузка...", 15f))
+        animateIndex = 0
+        content.addView(headerCard())
+        val loadingView = textView("Загрузка тарифов...", 15f, pal.textSecondary)
+        content.addView(loadingView)
+        animateIn(loadingView)
     }
 
     private fun renderError(message: String) {
         content.removeAllViews()
-        content.addView(textView("Ошибка: $message", 15f))
-        content.addView(actionButton("Повторить") { load() })
+        animateIndex = 0
+        content.addView(headerCard())
+        content.addView(textView("Ошибка: $message", 15f, pal.textPrimary))
+        content.addView(primaryButton("Повторить") { load() })
     }
 
     private fun render() {
         content.removeAllViews()
-
-        content.addView(sectionTitle("Тарифы и функции GOLOAi"))
-        content.addView(
-            textView(
-                "Выберите тарифный пакет: функции и VPN-лимиты активируются сразу после оплаты.",
-                13f
-            )
-        )
+        animateIndex = 0
+        content.addView(headerCard())
 
         if (!loggedIn) {
-            content.addView(textView("Войдите в аккаунт, чтобы увидеть свой тариф и оплатить пакет.", 14f))
-            content.addView(actionButton("Войти в аккаунт") {
+            val card = cardLayout()
+            card.addView(textView("Войдите в аккаунт, чтобы увидеть свой тариф и оплатить пакет.", 14f, pal.textPrimary))
+            card.addView(primaryButton("Войти в аккаунт") {
                 startActivity(Intent(this, AccountActivity::class.java))
             })
+            content.addView(card)
+            animateIn(card)
             renderPackagesSection()
             return
         }
@@ -157,84 +241,157 @@ class PlansActivity : AppCompatActivity() {
         renderFeaturesSection()
         renderPackagesSection()
         renderSubscriptionSection()
-        content.addView(actionButton("Обновить") { load() })
+        content.addView(secondaryButton("Обновить") { load() })
+    }
+
+    private fun headerCard(): View {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(pal.headerStart, pal.headerEnd)
+            ).apply { cornerRadius = dp(22).toFloat() }
+            elevation = dp(4).toFloat()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+        }
+        val star = ImageView(this).apply {
+            setImageResource(R.drawable.ic_plans_animated)
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(14) }
+        }
+        (star.drawable as? Animatable)?.start()
+        header.addView(star)
+
+        val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        textColumn.addView(textView("GOLOAi", 21f, pal.onHeader, bold = true))
+        textColumn.addView(textView("Тарифы, функции и оплата в приложении", 13f, pal.onHeaderSoft))
+        header.addView(textColumn)
+        return header
     }
 
     private fun renderStatusSection() {
         val ent = entitlements ?: return
-        content.addView(sectionTitle("Ваш тариф"))
-        content.addView(textView("Статус: ${ent.statusLabel.ifEmpty { ent.status }}", 14f, bold = true))
-        content.addView(textView("Источник доступа: ${sourceLabel(ent.source)}", 13f))
+        content.addView(sectionTitle("ВАШ ТАРИФ"))
+        val card = cardLayout()
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        topRow.addView(
+            textView("Статус: ${ent.statusLabel.ifEmpty { ent.status }}", 15f, pal.textPrimary, bold = true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val active = ent.allowed
+        topRow.addView(
+            badge(
+                if (active) "Активен" else "Нет доступа",
+                if (active) pal.enabledBg else pal.disabledBg,
+                if (active) pal.enabledText else pal.disabledText
+            )
+        )
+        card.addView(topRow)
+        card.addView(textView("Источник доступа: ${sourceLabel(ent.source)}", 13f, pal.textSecondary))
         val activePackageNames = grants.map { it.packageName }.filter { it.isNotBlank() }.distinct()
         if (activePackageNames.isNotEmpty()) {
-            content.addView(textView("Активные пакеты: ${activePackageNames.joinToString(", ")}", 13f))
+            card.addView(textView("Активные пакеты: ${activePackageNames.joinToString(", ")}", 13f, pal.textSecondary))
         }
         grants.firstOrNull { !it.expiresAt.isNullOrEmpty() }?.let {
-            content.addView(textView("Действует до: ${formatDate(it.expiresAt)}", 13f))
+            card.addView(textView("Действует до: ${formatDate(it.expiresAt)}", 13f, pal.textSecondary))
         }
         plan?.let { p ->
             if (p.status.isNotEmpty() && p.status != "none") {
                 var line = "Подписка: ${p.statusLabel.ifEmpty { p.status }}"
                 p.daysRemaining?.let { line += ", осталось дней: $it" }
-                content.addView(textView(line, 13f))
+                card.addView(textView(line, 13f, pal.textSecondary))
             }
             if (!p.instructions.isBlank()) {
-                content.addView(textView(p.instructions, 12f))
+                card.addView(textView(p.instructions, 12f, pal.textSecondary))
             }
         }
-        content.addSpacing()
+        content.addView(card)
+        animateIn(card)
     }
 
     private fun renderFeaturesSection() {
         val ent = entitlements ?: return
-        content.addView(sectionTitle("Функции по тарифу"))
+        content.addView(sectionTitle("ФУНКЦИИ ПО ТАРИФУ"))
+        val card = cardLayout()
         val known = CAPABILITY_ORDER.map { it.first }.toSet()
         for ((key, label) in CAPABILITY_ORDER) {
-            addFeatureRow(label, ent.capabilities[key] == true)
+            addFeatureRow(card, label, ent.capabilities[key] == true)
         }
         for ((key, enabled) in ent.capabilities) {
-            if (key !in known) addFeatureRow(key, enabled)
+            if (key !in known) addFeatureRow(card, key, enabled)
         }
-        content.addSpacing()
+        content.addView(card)
+        animateIn(card)
     }
 
-    private fun addFeatureRow(label: String, enabled: Boolean) {
+    private fun addFeatureRow(parent: LinearLayout, label: String, enabled: Boolean) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(3), 0, dp(3))
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, dp(5))
         }
-        row.addView(textView(label, 14f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(
-            textView(if (enabled) "Включено" else "Выключено", 13f, bold = true).apply {
-                setTextColor(if (enabled) 0xFF1B7F3A.toInt() else 0xFF9A9A9A.toInt())
-            }
+            textView(label, 14f, pal.textPrimary),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        content.addView(row)
+        row.addView(
+            badge(
+                if (enabled) "Включено" else "Выключено",
+                if (enabled) pal.enabledBg else pal.disabledBg,
+                if (enabled) pal.enabledText else pal.disabledText
+            )
+        )
+        parent.addView(row)
     }
 
     private fun renderPackagesSection() {
-        content.addView(sectionTitle("Тарифные планы"))
+        content.addView(sectionTitle("ТАРИФНЫЕ ПЛАНЫ"))
         if (packages.isEmpty()) {
-            content.addView(textView("Каталог пакетов пуст.", 14f))
+            val empty = cardLayout()
+            empty.addView(textView("Каталог пакетов пуст.", 14f, pal.textSecondary))
+            content.addView(empty)
             return
         }
         for (pkg in packages) {
-            content.addView(packageCard(pkg))
+            val card = packageCard(pkg)
+            content.addView(card)
+            animateIn(card)
         }
-        content.addSpacing()
     }
 
     private fun packageCard(pkg: FasonBilling.FeaturePackage): View {
         val card = cardLayout()
-        card.addView(textView(pkg.name, 17f, bold = true))
-        val priceLine = buildString {
-            append(if (pkg.priceCents == 0) "Бесплатно" else pkg.priceDisplay)
-            append(" · ${pkg.periodDays} дн.")
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        headerRow.addView(
+            textView(pkg.name, 18f, pal.textPrimary, bold = true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        headerRow.addView(
+            badge(
+                if (pkg.priceCents == 0) "Бесплатно" else pkg.priceDisplay,
+                pal.badgeBg,
+                pal.badgeText
+            )
+        )
+        card.addView(headerRow)
+
+        val periodLine = buildString {
+            append("Срок действия: ${pkg.periodDays} дн.")
             if (!pkg.reusable) append(" · однократный")
         }
-        card.addView(textView(priceLine, 14f, bold = true))
+        card.addView(textView(periodLine, 13f, pal.textSecondary))
         if (pkg.description.isNotBlank()) {
-            card.addView(textView(pkg.description, 13f))
+            card.addView(textView(pkg.description, 13f, pal.textPrimary))
         }
         if (pkg.vpnTrafficLimitMb > 0 || pkg.vpnMaxKeys > 0) {
             val traffic = if (pkg.vpnTrafficLimitMb >= 1024) {
@@ -247,13 +404,14 @@ class PlansActivity : AppCompatActivity() {
                 if (pkg.vpnMaxKeys > 0) append(", ключей: ${pkg.vpnMaxKeys}")
                 if (pkg.vpnOverageRubPerGb > 0) append(", далее ${pkg.vpnOverageRubPerGb} ₽/ГБ")
             }
-            card.addView(textView(vpn, 13f))
+            card.addView(textView(vpn, 13f, pal.badgeText))
         }
         if (pkg.permissions.isNotEmpty()) {
             card.addView(
                 textView(
                     "Включено: " + pkg.permissions.joinToString(", ") { permissionLabel(it) },
-                    12f
+                    12f,
+                    pal.textSecondary
                 )
             )
         }
@@ -263,13 +421,13 @@ class PlansActivity : AppCompatActivity() {
             if (!pkg.reusable && alreadyUsed) {
                 card.addView(disabledLabel("Уже активирован"))
             } else {
-                card.addView(actionButton("Активировать бесплатно") { claimPackage(pkg) })
+                card.addView(primaryButton("Активировать бесплатно") { claimPackage(pkg) })
             }
         } else {
             if (!pkg.reusable && alreadyUsed) {
                 card.addView(disabledLabel("Уже куплен"))
             } else {
-                card.addView(actionButton("Купить за ${pkg.priceDisplay}") { openPurchaseDialog(pkg) })
+                card.addView(primaryButton("Купить за ${pkg.priceDisplay}") { openPurchaseDialog(pkg) })
             }
         }
         return card
@@ -279,33 +437,45 @@ class PlansActivity : AppCompatActivity() {
         val p = plan ?: return
         val pending = p.pendingRequest
         if (pending != null) {
-            content.addView(sectionTitle("Заявка на оплату"))
-            content.addView(
+            content.addView(sectionTitle("ЗАЯВКА НА ОПЛАТУ"))
+            val card = cardLayout()
+            card.addView(
                 textView(
-                    "Заявка #${pending.id}: ${pending.methodName}, ${pending.amount} ${pending.currency}, " +
-                        "статус: ${statusLabel(pending.status)}",
-                    13f
+                    "Заявка #${pending.id}: ${pending.methodName}, ${pending.amount} ${pending.currency}",
+                    14f,
+                    pal.textPrimary,
+                    bold = true
+                )
+            )
+            card.addView(
+                textView(
+                    "Статус: ${statusLabel(pending.status)}",
+                    13f,
+                    if (pending.status == "pending") pal.badgeText else pal.textSecondary
                 )
             )
             if (!pending.packageName.isNullOrEmpty()) {
-                content.addView(textView("Пакет: ${pending.packageName}", 13f))
+                card.addView(textView("Пакет: ${pending.packageName}", 13f, pal.textSecondary))
             }
-            content.addView(textView("После подтверждения оплаты нажмите «Обновить».", 12f))
-            content.addSpacing()
+            card.addView(textView("После подтверждения оплаты нажмите «Обновить».", 12f, pal.textSecondary))
+            content.addView(card)
+            animateIn(card)
         }
         if (p.recentRequests.isNotEmpty()) {
-            content.addView(sectionTitle("История платежей"))
+            content.addView(sectionTitle("ИСТОРИЯ ПЛАТЕЖЕЙ"))
+            val card = cardLayout()
             for (r in p.recentRequests) {
                 val line = buildString {
                     append("#${r.id} · ${r.methodName} · ${r.amount} ${r.currency} · ${statusLabel(r.status)}")
                     if (!r.rejectReason.isNullOrEmpty()) append(" · ${r.rejectReason}")
                 }
-                content.addView(textView(line, 12f))
+                card.addView(textView(line, 12f, pal.textSecondary))
             }
-            content.addSpacing()
+            content.addView(card)
+            animateIn(card)
         }
         if (p.status == "active" || p.status == "trial") {
-            content.addView(actionButton("Отменить подписку") { confirmCancel() })
+            content.addView(secondaryButton("Отменить подписку") { confirmCancel() })
         }
     }
 
@@ -349,7 +519,9 @@ class PlansActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(8))
         }
-        layout.addView(textView("Пакет «${pkg.name}» — ${pkg.priceDisplay} / ${pkg.periodDays} дн.", 14f, bold = true))
+        layout.addView(
+            textView("Пакет «${pkg.name}» — ${pkg.priceDisplay} / ${pkg.periodDays} дн.", 15f, pal.textPrimary, bold = true)
+        )
 
         val dialog = AlertDialog.Builder(this)
             .setView(ScrollView(this).apply { addView(layout) })
@@ -361,7 +533,8 @@ class PlansActivity : AppCompatActivity() {
                 textView(
                     "Онлайн-оплата сейчас недоступна: администратор не включил платёжные методы. " +
                         "Попробуйте позже или оплатите на сайте gup.goloai.ru.",
-                    13f
+                    13f,
+                    pal.textSecondary
                 )
             )
             dialog.show()
@@ -369,7 +542,7 @@ class PlansActivity : AppCompatActivity() {
         }
 
         if (info.yoomoneyEnabled) {
-            layout.addView(actionButton("Оплатить картой (YooMoney)") {
+            layout.addView(primaryButton("Оплатить картой (YooMoney)") {
                 lifecycleScope.launch {
                     try {
                         val checkout = withContext(Dispatchers.IO) {
@@ -385,7 +558,7 @@ class PlansActivity : AppCompatActivity() {
         }
 
         if (info.cryptoEnabled) {
-            layout.addView(actionButton("Оплатить криптой (${info.cryptoAsset} ${info.cryptoNetwork})") {
+            layout.addView(primaryButton("Оплатить криптой (${info.cryptoAsset} ${info.cryptoNetwork})") {
                 lifecycleScope.launch {
                     try {
                         val checkout = withContext(Dispatchers.IO) {
@@ -401,7 +574,8 @@ class PlansActivity : AppCompatActivity() {
         }
 
         if (info.paymentMethods.isNotEmpty()) {
-            layout.addView(textView("Ручная оплата (проверка администратором)", 14f, bold = true))
+            layout.addView(sectionTitle("РУЧНАЯ ОПЛАТА"))
+            layout.addView(textView("Проверка администратором", 12f, pal.textSecondary))
             val methodNames = info.paymentMethods.map { "${it.name} (${it.currency}, ${it.network})" }
             val spinner = Spinner(this).apply {
                 adapter = ArrayAdapter(this@PlansActivity, android.R.layout.simple_spinner_item, methodNames).also {
@@ -411,7 +585,7 @@ class PlansActivity : AppCompatActivity() {
             layout.addView(spinner)
 
             val selectedMethod = { info.paymentMethods[spinner.selectedItemPosition.coerceIn(0, info.paymentMethods.size - 1)] }
-            val methodHint = textView("", 12f)
+            val methodHint = textView("", 12f, pal.textSecondary)
             fun updateHint() {
                 val m = selectedMethod()
                 methodHint.text = "Реквизиты (${m.currency}, ${m.network}): ${m.walletAddress}"
@@ -427,11 +601,15 @@ class PlansActivity : AppCompatActivity() {
 
             val txidField = EditText(this).apply {
                 hint = "TXID / хэш транзакции (минимум 8 символов)"
+                setHintTextColor(pal.textSecondary)
+                setTextColor(pal.textPrimary)
                 inputType = InputType.TYPE_CLASS_TEXT
                 isSingleLine = true
             }
             val amountField = EditText(this).apply {
                 hint = "Сумма"
+                setHintTextColor(pal.textSecondary)
+                setTextColor(pal.textPrimary)
                 inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                 isSingleLine = true
                 setText(String.format(java.util.Locale.US, "%.2f", pkg.priceCents / 100.0))
@@ -439,22 +617,22 @@ class PlansActivity : AppCompatActivity() {
             layout.addView(txidField)
             layout.addView(amountField)
 
-            val label = textView("Скриншот: не выбран (необязательно)", 12f)
+            val label = textView("Скриншот: не выбран (необязательно)", 12f, pal.textSecondary)
             screenshotLabel = label
             layout.addView(label)
-            layout.addView(actionButton("Прикрепить скриншот") { pickScreenshot.launch("image/*") })
+            layout.addView(secondaryButton("Прикрепить скриншот") { pickScreenshot.launch("image/*") })
 
-            layout.addView(actionButton("Отправить на проверку") {
+            layout.addView(primaryButton("Отправить на проверку") {
                 val method = selectedMethod()
                 val txid = txidField.text.toString().trim()
                 val amount = amountField.text.toString().trim()
                 if (txid.length < 8) {
                     Toast.makeText(this, "TXID должен быть не короче 8 символов", Toast.LENGTH_SHORT).show()
-                    return@actionButton
+                    return@primaryButton
                 }
                 if (amount.isEmpty()) {
                     Toast.makeText(this, "Укажите сумму", Toast.LENGTH_SHORT).show()
-                    return@actionButton
+                    return@primaryButton
                 }
                 lifecycleScope.launch {
                     try {
@@ -496,6 +674,7 @@ class PlansActivity : AppCompatActivity() {
             textView(
                 "Переведите ${checkout.amount} ${checkout.asset} (${checkout.network}) на адрес:",
                 14f,
+                pal.textPrimary,
                 bold = true
             )
         )
@@ -507,18 +686,18 @@ class PlansActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(dp(220), dp(220))
             })
         }
-        layout.addView(textView(checkout.address, 13f))
-        layout.addView(textView("Ref (txid): ${checkout.ref}", 13f))
-        if (checkout.note.isNotBlank()) layout.addView(textView(checkout.note, 12f))
-        layout.addView(actionButton("Копировать адрес") {
+        layout.addView(textView(checkout.address, 13f, pal.textPrimary))
+        layout.addView(textView("Ref (txid): ${checkout.ref}", 13f, pal.textSecondary))
+        if (checkout.note.isNotBlank()) layout.addView(textView(checkout.note, 12f, pal.textSecondary))
+        layout.addView(secondaryButton("Копировать адрес") {
             copyToClipboard("address", checkout.address)
             Toast.makeText(this, "Адрес скопирован", Toast.LENGTH_SHORT).show()
         })
-        layout.addView(actionButton("Копировать Ref") {
+        layout.addView(secondaryButton("Копировать Ref") {
             copyToClipboard("ref", checkout.ref)
             Toast.makeText(this, "Ref скопирован", Toast.LENGTH_SHORT).show()
         })
-        layout.addView(textView("После перевода нажмите «Обновить» — статус заявки появится в разделе оплаты.", 12f))
+        layout.addView(textView("После перевода нажмите «Обновить» — статус заявки появится в разделе оплаты.", 12f, pal.textSecondary))
 
         AlertDialog.Builder(this)
             .setTitle("Оплата криптой")
@@ -589,42 +768,94 @@ class PlansActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private fun textView(text: String, size: Float, bold: Boolean = false) = TextView(this).apply {
+    private fun textView(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         this.text = text
         textSize = size
-        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setTextColor(color)
+        if (bold) setTypeface(typeface, Typeface.BOLD)
         setPadding(0, dp(3), 0, dp(3))
     }
 
     private fun sectionTitle(text: String) = TextView(this).apply {
         this.text = text
-        textSize = 19f
-        setTypeface(typeface, android.graphics.Typeface.BOLD)
-        setPadding(0, dp(14), 0, dp(6))
+        textSize = 12f
+        letterSpacing = 0.08f
+        setTextColor(pal.textSecondary)
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(18), 0, dp(8))
     }
 
     private fun cardLayout() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        setBackgroundColor(0xFFF1F1F1.toInt())
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(18).toFloat()
+            setColor(pal.card)
+            setStroke(dp(1), pal.cardStroke)
+        }
+        elevation = dp(1).toFloat()
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(10) }
+        ).apply { bottomMargin = dp(12) }
     }
 
-    private fun actionButton(label: String, onClick: () -> Unit) = Button(this).apply {
+    private fun badge(text: String, bg: Int, fg: Int) = TextView(this).apply {
+        this.text = text
+        textSize = 12f
+        setTextColor(fg)
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(999).toFloat()
+            setColor(bg)
+        }
+    }
+
+    private fun primaryButton(label: String, onClick: () -> Unit) = MaterialButton(this).apply {
         text = label
         isAllCaps = false
+        cornerRadius = dp(14)
+        backgroundTintList = ColorStateList.valueOf(pal.accent)
+        setTextColor(pal.onAccent)
+        insetTop = 0
+        insetBottom = 0
+        minHeight = dp(48)
         setOnClickListener { onClick() }
     }
 
-    private fun disabledLabel(label: String) = textView(label, 13f, bold = true).apply {
-        setTextColor(0xFF777777.toInt())
+    private fun secondaryButton(label: String, onClick: () -> Unit) = MaterialButton(this).apply {
+        text = label
+        isAllCaps = false
+        cornerRadius = dp(14)
+        backgroundTintList = ColorStateList.valueOf(pal.chipBg)
+        setTextColor(pal.textPrimary)
+        strokeColor = ColorStateList.valueOf(pal.cardStroke)
+        strokeWidth = dp(1)
+        insetTop = 0
+        insetBottom = 0
+        minHeight = dp(46)
+        setOnClickListener { onClick() }
     }
 
-    private fun LinearLayout.addSpacing() {
-        addView(View(this@PlansActivity), LinearLayout.LayoutParams(1, dp(8)))
+    private fun disabledLabel(label: String) = badge(label, pal.disabledBg, pal.disabledText).apply {
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) }
+    }
+
+    private fun animateIn(view: View) {
+        view.alpha = 0f
+        view.translationY = dp(16).toFloat()
+        view.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setStartDelay((animateIndex++ * 55L).coerceAtMost(420L))
+            .setDuration(300L)
+            .start()
     }
 
     private fun toastError(e: Throwable) {
