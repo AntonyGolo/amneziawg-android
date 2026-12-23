@@ -1,5 +1,6 @@
 package org.amnezia.awg.activity
 
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -53,6 +54,9 @@ class AccountActivity : AppCompatActivity() {
         loginButton.setOnClickListener { doLogin() }
         verifyButton.setOnClickListener { doVerify() }
         findViewById<Button>(VIEW_GET_KEY).setOnClickListener { doGetKey() }
+        findViewById<Button>(VIEW_PLANS).setOnClickListener {
+            startActivity(Intent(this, PlansActivity::class.java))
+        }
         findViewById<Button>(VIEW_LOGOUT).setOnClickListener {
             FasonAccount.clearToken(this)
             passwordField.setText("")
@@ -274,6 +278,7 @@ class AccountActivity : AppCompatActivity() {
         content.addView(backupCodeCheck)
         content.addView(verifyButton)
         content.addView(button(VIEW_GET_KEY, "Получить VPN-ключ и импортировать"))
+        content.addView(button(VIEW_PLANS, "Тарифы и функции"))
         content.addView(button(VIEW_LOGOUT, "Выйти из аккаунта"))
         content.addView(statusText)
         showTwoFactor(false)
@@ -286,5 +291,6 @@ class AccountActivity : AppCompatActivity() {
         const val VIEW_GET_KEY = 1002
         const val VIEW_LOGOUT = 1003
         const val VIEW_VERIFY = 1004
+        const val VIEW_PLANS = 1005
     }
 }

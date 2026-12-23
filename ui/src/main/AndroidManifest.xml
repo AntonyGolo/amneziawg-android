@@ -92,6 +92,12 @@
             android:exported="false" />
 
         <activity
+            android:name=".activity.PlansActivity"
+            android:label="Тарифы"
+            android:parentActivityName=".activity.MainActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".activity.TunnelCreatorActivity"
             android:label="@string/create_activity_title"
             android:parentActivityName=".activity.MainActivity" />

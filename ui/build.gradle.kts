@@ -89,6 +89,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.google.material)
     implementation(libs.zxing.android.embedded)
+    implementation("com.google.zxing:core:3.5.3")
     implementation(libs.kotlinx.coroutines.android)
     coreLibraryDesugaring(libs.desugarJdkLibs)
 }
