@@ -203,7 +203,7 @@ class AccountActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val key = withContext(Dispatchers.IO) { FasonAccount.fetchVpnKey(this@AccountActivity) }
-                val tunnelName = sanitizeName(key.name.ifEmpty { "FasonVPN" })
+                val tunnelName = sanitizeName(key.name.ifEmpty { "GOLOAiVPN" })
                 val tunnel = withContext(Dispatchers.IO) {
                     val config = Config.parse(ByteArrayInputStream(key.config.toByteArray(StandardCharsets.UTF_8)))
                     try {
@@ -228,9 +228,10 @@ class AccountActivity : AppCompatActivity() {
         }
     }
 
+    // Tunnel.NAME_PATTERN допускает только [a-zA-Z0-9_=+.-] и не длиннее 15 символов.
     private fun sanitizeName(name: String): String {
-        val cleaned = name.replace(Regex("[^a-zA-Z0-9_\\-=+. ]"), "_").trim()
-        return cleaned.ifEmpty { "FasonVPN" }.take(32)
+        val cleaned = name.replace(Regex("[^a-zA-Z0-9_=+.-]"), "_").trim('_')
+        return cleaned.ifEmpty { "GOLOAiVPN" }.take(15)
     }
 
     private fun createContentView(): ScrollView {

@@ -105,7 +105,7 @@ object FasonAccount {
         if (config.isEmpty()) throw IllegalStateException("Сервер не вернул VPN-конфиг")
         return VpnKeyResult(
             config = config,
-            name = peer?.optString("name", "FasonVPN") ?: "FasonVPN",
+            name = peer?.optString("name", "GOLOAiVPN") ?: "GOLOAiVPN",
             address = peer?.optString("address", "") ?: "",
             publicKey = peer?.optString("publicKey", "") ?: ""
         )
