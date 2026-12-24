@@ -78,6 +78,8 @@ class AccountActivity : SiteBaseActivity() {
         return result
     }
 
+    private fun hasSavedSession(): Boolean = !FasonAccount.getToken(this).isNullOrEmpty()
+
     private fun showLoginForm(visible: Boolean) {
         val visibility = if (visible) View.VISIBLE else View.GONE
         usernameField.visibility = visibility
