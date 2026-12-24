@@ -137,6 +137,13 @@ object FasonAccount {
         return root.optJSONObject("data") ?: JSONObject()
     }
 
+    fun fetchDashboard(context: Context): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val root = getJson("$base/api/dashboard", token)
+        return root.optJSONObject("data") ?: throw IllegalStateException(root.optString("error", "Сервер не вернул данные дашборда"))
+    }
+
     private fun postJson(url: String, body: String, token: String?): JSONObject {
         val conn = (URL(url).openConnection() as HttpURLConnection)
         conn.requestMethod = "POST"

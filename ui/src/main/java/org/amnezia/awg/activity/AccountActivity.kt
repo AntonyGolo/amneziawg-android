@@ -15,6 +15,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -30,6 +31,8 @@ import org.amnezia.awg.config.Config
 import org.amnezia.awg.util.FasonAccount
 import org.amnezia.awg.util.GoloAiPalette
 import org.amnezia.awg.util.GoloAiTheme
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
 
@@ -43,6 +46,7 @@ class AccountActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var statusBadge: TextView
     private lateinit var twoFactorCard: LinearLayout
+    private lateinit var dashboardContainer: LinearLayout
 
     private var pendingChallenge: String? = null
     private var animateIndex = 0
@@ -88,6 +92,7 @@ class AccountActivity : AppCompatActivity() {
         usernameField.visibility = visibility
         passwordField.visibility = visibility
         loginButton.visibility = visibility
+        dashboardContainer.visibility = if (visible) View.GONE else View.VISIBLE
     }
 
     private fun validateSavedSession() {
@@ -96,6 +101,7 @@ class AccountActivity : AppCompatActivity() {
                 val valid = withContext(Dispatchers.IO) { FasonAccount.isSessionValid(this@AccountActivity) }
                 if (valid) {
                     refreshStatus("Нажмите «Получить VPN-ключ и импортировать», чтобы загрузить ключ.")
+                    loadDashboard()
                 } else {
                     FasonAccount.clearToken(this@AccountActivity)
                     showLoginForm(true)
@@ -148,7 +154,7 @@ class AccountActivity : AppCompatActivity() {
         refreshStatus("Теперь можно получить VPN-ключ.")
         Toast.makeText(this, "Вход выполнен", Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK)
-        finish()
+        loadDashboard()
     }
 
     private fun doLogin() {
@@ -255,6 +261,215 @@ class AccountActivity : AppCompatActivity() {
         return cleaned.ifEmpty { "GOLOAiVPN" }.take(15)
     }
 
+    // ---- Dashboard (GET /api/dashboard) ----
+
+    private fun loadDashboard() {
+        if (!hasSavedSession()) return
+        dashboardContainer.removeAllViews()
+        dashboardContainer.addView(textView("Загрузка Dashboard...", 13f, pal.textSecondary))
+        lifecycleScope.launch {
+            try {
+                val data = withContext(Dispatchers.IO) { FasonAccount.fetchDashboard(this@AccountActivity) }
+                renderDashboard(data)
+            } catch (e: Throwable) {
+                renderDashboardError(e.message ?: "неизвестная ошибка")
+            }
+        }
+    }
+
+    private fun renderDashboard(data: JSONObject) {
+        dashboardContainer.removeAllViews()
+
+        val stats = data.optJSONObject("stats") ?: JSONObject()
+        val online = data.optJSONArray("onlineClients") ?: JSONArray()
+        val offline = data.optJSONArray("offlineClients") ?: JSONArray()
+
+        val total = stats.optInt("totalClients", online.length() + offline.length())
+        val onlineCount = stats.optInt("onlineClients", online.length())
+        val offlineCount = stats.optInt("offlineClients", offline.length())
+        val onlinePct = if (total > 0) Math.round(onlineCount * 100.0 / total).toInt() else 0
+        val memory = if (stats.has("memoryUsage") && !stats.isNull("memoryUsage")) {
+            "${stats.optInt("memoryUsage")} MB"
+        } else {
+            "N/A"
+        }
+
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headerRow.addView(
+            textView("Dashboard", 17f, pal.textPrimary, bold = true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        headerRow.addView(
+            MaterialButton(this).apply {
+                text = "Обновить"
+                isAllCaps = false
+                textSize = 12f
+                cornerRadius = dp(12)
+                backgroundTintList = ColorStateList.valueOf(pal.chipBg)
+                setTextColor(pal.textPrimary)
+                strokeColor = ColorStateList.valueOf(pal.cardStroke)
+                strokeWidth = dp(1)
+                insetTop = 0
+                insetBottom = 0
+                minWidth = 0
+                minHeight = dp(34)
+                setPadding(dp(12), 0, dp(12), 0)
+                setOnClickListener { loadDashboard() }
+            }
+        )
+        dashboardContainer.addView(headerRow)
+        dashboardContainer.addView(textView("Ваши устройства и состояние системы", 12f, pal.textSecondary))
+
+        val tiles = ArrayList<Triple<String, String, String?>>()
+        tiles.add(Triple("Всего устройств", total.toString(), "$onlineCount онлайн"))
+        tiles.add(Triple("Онлайн", onlineCount.toString(), if (total > 0) "$onlinePct% парка" else null))
+        tiles.add(Triple("Офлайн", offlineCount.toString(), null))
+        tiles.add(Triple("Аптайм", formatUptime(stats.optLong("uptime", 0L)), null))
+        if (stats.has("totalUsers") && !stats.isNull("totalUsers")) {
+            tiles.add(Triple("Пользователи", stats.optInt("totalUsers").toString(), null))
+        }
+        if (stats.has("totalAdmins") && !stats.isNull("totalAdmins")) {
+            tiles.add(Triple("Админы", stats.optInt("totalAdmins").toString(), null))
+        }
+        tiles.add(Triple("Память", memory, null))
+        tiles.add(Triple("Подключения", onlineCount.toString(), null))
+
+        for (i in tiles.indices step 2) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+            row.addView(
+                statTile(tiles[i]),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+            )
+            if (i + 1 < tiles.size) {
+                row.addView(statTile(tiles[i + 1]), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            } else {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            dashboardContainer.addView(row)
+        }
+
+        dashboardContainer.addView(
+            textView("Статус системы", 15f, pal.textPrimary, bold = true).apply {
+                setPadding(0, dp(16), 0, dp(2))
+            }
+        )
+        dashboardContainer.addView(textView("Состояние сервера в реальном времени", 12f, pal.textSecondary))
+
+        val fleetRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        fleetRow.addView(
+            textView("Устройства онлайн", 12f, pal.textSecondary),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        fleetRow.addView(textView("$onlineCount / $total", 12f, pal.textPrimary, bold = true))
+        dashboardContainer.addView(fleetRow)
+
+        dashboardContainer.addView(
+            ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = onlinePct
+                progressTintList = ColorStateList.valueOf(pal.enabledText)
+                progressBackgroundTintList = ColorStateList.valueOf(pal.cardStroke)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(8)
+                ).apply { topMargin = dp(6) }
+            }
+        )
+
+        val recent = ArrayList<JSONObject>()
+        for (i in 0 until online.length()) online.optJSONObject(i)?.let { recent.add(it) }
+        for (i in 0 until offline.length()) offline.optJSONObject(i)?.let { recent.add(it) }
+
+        dashboardContainer.addView(
+            textView("Последние устройства", 15f, pal.textPrimary, bold = true).apply {
+                setPadding(0, dp(16), 0, dp(2))
+            }
+        )
+        if (recent.isEmpty()) {
+            dashboardContainer.addView(
+                textView("Устройств пока нет. Соберите и установите APK, чтобы подключить первое устройство.", 12f, pal.textSecondary)
+            )
+        } else {
+            recent.take(5).forEach { dashboardContainer.addView(deviceRow(it)) }
+        }
+    }
+
+    private fun statTile(tile: Triple<String, String, String?>): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(pal.chipBg)
+                setStroke(dp(1), pal.cardStroke)
+            }
+        }
+        box.addView(textView(tile.first, 11f, pal.textSecondary))
+        box.addView(textView(tile.second, 20f, pal.textPrimary, bold = true))
+        tile.third?.let { box.addView(textView(it, 11f, pal.textSecondary)) }
+        return box
+    }
+
+    private fun deviceRow(device: JSONObject): View {
+        val model = device.optString("deviceModel").ifEmpty { "Unknown" }
+        val brand = device.optString("deviceBrand")
+        val ip = device.optString("ip")
+        val subtitle = listOf(brand, ip).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "—" }
+        val isOnline = device.optBoolean("online", false)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(textView(model, 14f, pal.textPrimary, bold = true))
+        column.addView(textView(subtitle, 12f, pal.textSecondary))
+        row.addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(
+            badge(
+                if (isOnline) "Онлайн" else "Офлайн",
+                if (isOnline) pal.enabledBg else pal.disabledBg,
+                if (isOnline) pal.enabledText else pal.disabledText
+            )
+        )
+        return row
+    }
+
+    private fun renderDashboardError(message: String) {
+        dashboardContainer.removeAllViews()
+        dashboardContainer.addView(textView("Не удалось загрузить Dashboard", 15f, pal.textPrimary, bold = true))
+        dashboardContainer.addView(textView(message, 12f, pal.textSecondary))
+        dashboardContainer.addView(secondaryButton(VIEW_DASHBOARD_REFRESH, "Повторить") { loadDashboard() })
+    }
+
+    private fun formatUptime(seconds: Long): String {
+        val days = seconds / 86400
+        val hours = (seconds % 86400) / 3600
+        val minutes = (seconds % 3600) / 60
+        return when {
+            days > 0 -> "${days}д ${hours}ч"
+            hours > 0 -> "${hours}ч ${minutes}м"
+            else -> "${minutes}м"
+        }
+    }
+
     // ---- UI ----
 
     private fun createContentView(): ScrollView {
@@ -293,6 +508,11 @@ class AccountActivity : AppCompatActivity() {
         loginCard.addView(usernameField)
         loginCard.addView(passwordField)
         loginCard.addView(loginButton)
+        dashboardContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        loginCard.addView(dashboardContainer)
         content.addView(loginCard)
         animateIn(loginCard)
 
@@ -489,5 +709,6 @@ class AccountActivity : AppCompatActivity() {
         const val VIEW_LOGOUT = 1003
         const val VIEW_VERIFY = 1004
         const val VIEW_PLANS = 1005
+        const val VIEW_DASHBOARD_REFRESH = 1006
     }
 }
