@@ -1,5 +1,8 @@
 package org.amnezia.awg.activity
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
@@ -19,6 +22,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
@@ -52,6 +56,10 @@ class AccountActivity : AppCompatActivity() {
     private lateinit var dashboardContainer: LinearLayout
     private lateinit var vpnCard: LinearLayout
     private lateinit var vpnContainer: LinearLayout
+    private var vpnData: JSONObject? = null
+    private val expandedPeers = HashSet<String>()
+    private val peerHistory = HashMap<String, JSONObject>()
+    private val peerActivity = HashMap<String, JSONObject>()
 
     private var pendingChallenge: String? = null
     private var animateIndex = 0
@@ -470,6 +478,7 @@ class AccountActivity : AppCompatActivity() {
     }
 
     private fun renderVpnPanel(data: JSONObject) {
+        vpnData = data
         vpnContainer.removeAllViews()
 
         val peersRoot = data.optJSONObject("peers") ?: JSONObject()
@@ -513,6 +522,9 @@ class AccountActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         headerRow.addView(smallButton("Обновить") { loadVpnPanel() })
+        if (canCreateKeys && maxKeys > 0) {
+            headerRow.addView(smallButton("Новый пир") { showCreatePeerDialog(interfaceNamesOf(interfaces)) })
+        }
         vpnContainer.addView(headerRow)
         vpnContainer.addView(textView("WireGuard-сервер, пиры и трафик", 12f, pal.textSecondary))
 
@@ -657,6 +669,7 @@ class AccountActivity : AppCompatActivity() {
                 setPadding(0, dp(16), 0, dp(4))
             }
         )
+        val canManage = FasonAccount.hasPermission(this, "vpn:access") || FasonAccount.isAdmin(this)
         if (peers.length() == 0) {
             val hint = if (canCreateKeys && maxKeys > 0) {
                 "Создайте первый ключ, чтобы подключить устройство к VPN-серверу."
@@ -667,7 +680,7 @@ class AccountActivity : AppCompatActivity() {
         } else {
             for (i in 0 until peers.length()) {
                 val peer = peers.optJSONObject(i) ?: continue
-                vpnContainer.addView(peerCard(peer, summary.optJSONObject(peer.optString("publicKey"))))
+                vpnContainer.addView(peerCard(peer, summary.optJSONObject(peer.optString("publicKey")), canManage))
             }
         }
     }
@@ -694,7 +707,7 @@ class AccountActivity : AppCompatActivity() {
         }
     }
 
-    private fun peerCard(peer: JSONObject, summary: JSONObject?): View {
+    private fun peerCard(peer: JSONObject, summary: JSONObject?, canManage: Boolean): View {
         val publicKey = peer.optString("publicKey")
         val enabled = peer.optInt("enabled", 1) != 0
         val handshake = parseTime(peer.optString("latestHandshake"))
@@ -795,6 +808,307 @@ class AccountActivity : AppCompatActivity() {
         if (summary == null) footer.add("Нет статистики трафика")
         box.addView(textView(footer.joinToString("   "), 11f, pal.textSecondary).apply { setPadding(0, dp(8), 0, 0) })
 
+        if (canManage) {
+            box.addView(peerActionsRow(peer, enabled, profile))
+            if (expandedPeers.contains(publicKey)) {
+                box.addView(peerHistoryBlock(publicKey))
+            }
+        }
+
+        return box
+    }
+
+    private fun peerActionsRow(peer: JSONObject, enabled: Boolean, profile: String): View {
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        row1.addView(actionButton("Конфиг") { showPeerConfig(peer) }, actionParams(true))
+        row1.addView(actionButton("Имя") { showRenameDialog(peer) }, actionParams(true))
+        row1.addView(
+            actionButton(if (enabled) "Отключить" else "Включить") {
+                runPeerAction { FasonAccount.setPeerEnabled(this, peer.optString("publicKey"), !enabled) }
+            },
+            actionParams(false)
+        )
+
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+        }
+        val nextProfile = if (profile == "child") "adult" else "child"
+        row2.addView(
+            actionButton(if (profile == "child") "Профиль: детский" else "Профиль: взрослый") {
+                runPeerAction { FasonAccount.setPeerProfile(this, peer.optString("publicKey"), nextProfile) }
+            },
+            actionParams(true)
+        )
+        row2.addView(
+            actionButton(if (expandedPeers.contains(peer.optString("publicKey"))) "Скрыть" else "История") {
+                togglePeerHistory(peer.optString("publicKey"))
+            },
+            actionParams(true)
+        )
+        row2.addView(actionButton("Удалить") { confirmDeletePeer(peer) }, actionParams(false))
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(row1)
+            addView(row2)
+        }
+    }
+
+    private fun actionParams(withMargin: Boolean): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            if (withMargin) marginEnd = dp(6)
+        }
+
+    private fun actionButton(label: String, onClick: () -> Unit): MaterialButton =
+        smallButton(label, onClick).apply {
+            textSize = 11f
+            setPadding(dp(4), 0, dp(4), 0)
+            minHeight = dp(32)
+        }
+
+    private fun interfaceNamesOf(interfaces: JSONArray): List<String> = buildList {
+        for (i in 0 until interfaces.length()) add(interfaces.optString(i))
+    }
+
+    private fun runPeerAction(action: () -> JSONObject) {
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { action() }
+                loadVpnPanel()
+            } catch (e: Throwable) {
+                Toast.makeText(this@AccountActivity, e.message ?: "Ошибка", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun showPeerConfig(peer: JSONObject) {
+        lifecycleScope.launch {
+            try {
+                val config = withContext(Dispatchers.IO) {
+                    FasonAccount.fetchPeerConfig(this@AccountActivity, peer.optString("publicKey"))
+                }
+                if (config.isEmpty()) {
+                    Toast.makeText(this@AccountActivity, "Конфиг не сохранён на сервере", Toast.LENGTH_LONG).show()
+                } else {
+                    showConfigDialog("Конфиг: ${peerLabel(peer)}", config)
+                }
+            } catch (e: Throwable) {
+                Toast.makeText(this@AccountActivity, e.message ?: "Ошибка", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun showConfigDialog(title: String, config: String) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        box.addView(textView(config, 11f, pal.textPrimary).apply { typeface = Typeface.MONOSPACE })
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(box)
+            .setPositiveButton("Копировать") { _, _ ->
+                val manager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                manager.setPrimaryClip(ClipData.newPlainText("vpn-config", config))
+                Toast.makeText(this, "Конфиг скопирован", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
+
+    private fun showRenameDialog(peer: JSONObject) {
+        val input = EditText(this).apply {
+            setText(peer.optString("name"))
+            hint = "Имя пира"
+            setSingleLine(true)
+            setTextColor(pal.textPrimary)
+            setHintTextColor(pal.textSecondary)
+        }
+        val box = LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0) }
+        box.addView(input)
+        AlertDialog.Builder(this)
+            .setTitle("Переименовать пир")
+            .setView(box)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) {
+                    Toast.makeText(this, "Введите имя", Toast.LENGTH_SHORT).show()
+                } else {
+                    runPeerAction { FasonAccount.renamePeer(this, peer.optString("publicKey"), name) }
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun confirmDeletePeer(peer: JSONObject) {
+        AlertDialog.Builder(this)
+            .setTitle("Удалить пир?")
+            .setMessage("${peerLabel(peer)} будет удалён с VPN-сервера.")
+            .setPositiveButton("Удалить") { _, _ ->
+                runPeerAction { FasonAccount.removePeer(this, peer.optString("publicKey")) }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showCreatePeerDialog(interfaces: List<String>) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val nameField = EditText(this).apply {
+            hint = "Имя (например, Phone)"
+            setSingleLine(true)
+            setTextColor(pal.textPrimary)
+            setHintTextColor(pal.textSecondary)
+        }
+        val interfaceField = EditText(this).apply {
+            setText(interfaces.firstOrNull() ?: "awg0")
+            hint = "Интерфейс"
+            setSingleLine(true)
+            setTextColor(pal.textPrimary)
+            setHintTextColor(pal.textSecondary)
+        }
+        val limitField = EditText(this).apply {
+            setText("0")
+            hint = "Лимит, GB (0 — без лимита)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+            setTextColor(pal.textPrimary)
+            setHintTextColor(pal.textSecondary)
+        }
+        val childCheck = CheckBox(this).apply {
+            text = "Детский профиль (child)"
+            textSize = 13f
+            setTextColor(pal.textPrimary)
+            buttonTintList = ColorStateList.valueOf(pal.accent)
+        }
+        box.addView(nameField)
+        box.addView(interfaceField)
+        box.addView(limitField)
+        box.addView(childCheck)
+        AlertDialog.Builder(this)
+            .setTitle("Новый пир")
+            .setView(box)
+            .setPositiveButton("Создать") { _, _ ->
+                val name = nameField.text.toString().trim()
+                val iface = interfaceField.text.toString().trim().ifEmpty { interfaces.firstOrNull() ?: "awg0" }
+                val limitGb = limitField.text.toString().trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+                val profile = if (childCheck.isChecked) "child" else "adult"
+                lifecycleScope.launch {
+                    try {
+                        val created = withContext(Dispatchers.IO) {
+                            FasonAccount.createPeer(this@AccountActivity, name, iface, limitGb, profile)
+                        }
+                        val config = created.optString("config")
+                        val address = created.optString("address")
+                        if (config.isNotEmpty()) {
+                            showConfigDialog("Пир создан: ${address.ifEmpty { name }}", config)
+                        } else {
+                            Toast.makeText(this@AccountActivity, "Пир создан", Toast.LENGTH_SHORT).show()
+                        }
+                        loadVpnPanel()
+                    } catch (e: Throwable) {
+                        Toast.makeText(this@AccountActivity, e.message ?: "Ошибка", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun togglePeerHistory(publicKey: String) {
+        if (expandedPeers.contains(publicKey)) {
+            expandedPeers.remove(publicKey)
+            vpnData?.let { renderVpnPanel(it) }
+            return
+        }
+        expandedPeers.add(publicKey)
+        lifecycleScope.launch {
+            try {
+                val history = withContext(Dispatchers.IO) { FasonAccount.fetchPeerHistory(this@AccountActivity, publicKey) }
+                peerHistory[publicKey] = history
+            } catch (e: Throwable) {
+                peerHistory.remove(publicKey)
+            }
+            try {
+                val activity = withContext(Dispatchers.IO) { FasonAccount.fetchPeerActivity(this@AccountActivity, publicKey) }
+                peerActivity[publicKey] = activity
+            } catch (e: Throwable) {
+                peerActivity.remove(publicKey)
+            }
+            vpnData?.let { renderVpnPanel(it) }
+        }
+    }
+
+    private fun peerHistoryBlock(publicKey: String): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(10).toFloat()
+                setColor(pal.card)
+                setStroke(dp(1), pal.cardStroke)
+            }
+        }
+        val history = peerHistory[publicKey]
+        val activity = peerActivity[publicKey]
+        box.addView(textView("История подключений", 12f, pal.textPrimary, bold = true))
+        if (history == null) {
+            box.addView(textView("Загрузка...", 11f, pal.textSecondary))
+        } else {
+            val samples = history.optJSONArray("samples") ?: JSONArray()
+            box.addView(
+                textView(
+                    "Сэмплов: ${samples.length()} · IP-смен: ${history.optInt("ipChanges", 0)} · первый: ${history.optString("firstIp").ifEmpty { "—" }} · последний: ${history.optString("lastIp").ifEmpty { "—" }}",
+                    11f,
+                    pal.textSecondary
+                )
+            )
+            val last = samples.optJSONObject(samples.length() - 1)
+            if (last != null) {
+                box.addView(
+                    textView(
+                        "Последний: ${last.optString("ip").ifEmpty { "—" }} · ${last.optString("ts")} · онлайн: ${last.optInt("online", 0)}",
+                        11f,
+                        pal.textSecondary
+                    )
+                )
+            }
+        }
+        box.addView(textView("Активность доменов (30 дн)", 12f, pal.textPrimary, bold = true).apply { setPadding(0, dp(6), 0, 0) })
+        if (activity == null) {
+            box.addView(textView("Загрузка...", 11f, pal.textSecondary))
+        } else {
+            val domains = activity.optJSONArray("domains") ?: JSONArray()
+            box.addView(textView("Всего доменов: ${activity.optInt("totalDomains", 0)}", 11f, pal.textSecondary))
+            for (i in 0 until Math.min(5, domains.length())) {
+                val domain = domains.optJSONObject(i) ?: continue
+                box.addView(
+                    textView(
+                        "${domain.optString("domain")} — ${domain.optInt("hits", 0)} хитов",
+                        11f,
+                        pal.textSecondary
+                    )
+                )
+            }
+        }
         return box
     }
 

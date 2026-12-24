@@ -1,42 +1,113 @@
-﻿package org.amnezia.awg.util
+package org.amnezia.awg.util
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 object FasonAccount {
     private const val PREFS = "fason_account"
+    private const val SECURE_PREFS = "fason_account_secure"
     private const val KEY_SERVER = "server_url"
     private const val KEY_TOKEN = "token"
     private const val KEY_USERNAME = "username"
+    private const val KEY_ROLE = "role"
+    private const val KEY_PERMISSIONS = "permissions"
 
     private const val DEFAULT_SERVER = "https://gup.goloai.ru"
 
+    private var cachedPrefs: SharedPreferences? = null
+
+    private fun prefs(context: Context): SharedPreferences {
+        val app = context.applicationContext
+        cachedPrefs?.let { return it }
+        val legacy = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val secure = try {
+            val masterKey = MasterKey.Builder(app)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                app,
+                SECURE_PREFS,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        } catch (e: Throwable) {
+            legacy
+        }
+        if (secure !== legacy && legacy.all.isNotEmpty()) {
+            val editor = secure.edit()
+            legacy.all.forEach { (key, value) ->
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                }
+            }
+            editor.apply()
+            legacy.edit().clear().apply()
+        }
+        cachedPrefs = secure
+        return secure
+    }
+
     fun getServerUrl(context: Context): String = DEFAULT_SERVER
 
-    fun getToken(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TOKEN, null)
+    fun getToken(context: Context): String? = prefs(context).getString(KEY_TOKEN, null)
 
-    fun getUsername(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_USERNAME, null)
+    fun getUsername(context: Context): String? = prefs(context).getString(KEY_USERNAME, null)
 
-    fun save(context: Context, serverUrl: String, token: String?, username: String?) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+    fun getRole(context: Context): String = prefs(context).getString(KEY_ROLE, "user") ?: "user"
+
+    fun getPermissions(context: Context): Set<String> {
+        val raw = prefs(context).getString(KEY_PERMISSIONS, null) ?: return emptySet()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptySet()
+        val result = HashSet<String>()
+        for (i in 0 until array.length()) result.add(array.optString(i))
+        return result
+    }
+
+    fun hasPermission(context: Context, permission: String): Boolean =
+        getRole(context) == "admin" || getPermissions(context).contains(permission)
+
+    fun isAdmin(context: Context): Boolean = getRole(context) == "admin"
+
+    fun save(
+        context: Context,
+        serverUrl: String,
+        token: String?,
+        username: String?,
+        role: String? = null,
+        permissions: Collection<String>? = null
+    ) {
+        val editor = prefs(context).edit()
             .putString(KEY_SERVER, serverUrl.trim().trimEnd('/'))
             .putString(KEY_TOKEN, token)
             .putString(KEY_USERNAME, username)
-            .apply()
+        if (role != null) editor.putString(KEY_ROLE, role)
+        if (permissions != null) editor.putString(KEY_PERMISSIONS, JSONArray(permissions.toList()).toString())
+        editor.apply()
     }
 
     fun clearToken(context: Context) {
-        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        p.edit().remove(KEY_TOKEN).remove(KEY_USERNAME).apply()
+        prefs(context).edit()
+            .remove(KEY_TOKEN)
+            .remove(KEY_USERNAME)
+            .remove(KEY_ROLE)
+            .remove(KEY_PERMISSIONS)
+            .apply()
     }
 
-    data class LoginResult(val token: String, val username: String, val role: String)
+    data class LoginResult(val token: String, val username: String, val role: String, val permissions: List<String>)
     data class VpnKeyResult(val config: String, val name: String, val address: String, val publicKey: String)
 
     sealed class LoginOutcome {
@@ -66,7 +137,7 @@ object FasonAccount {
             )
         }
         val result = toLoginResult(root, username)
-        save(context, base, result.token, result.username)
+        save(context, base, result.token, result.username, result.role, result.permissions)
         return LoginOutcome.Success(result)
     }
 
@@ -81,7 +152,7 @@ object FasonAccount {
         val endpoint = if (useBackupCode) "/api/auth/2fa/verify-backup-code" else "/api/auth/2fa/verify"
         val body = JSONObject().put("challenge", challenge).put("code", code).toString()
         val result = toLoginResult(postJson("$base$endpoint", body, null), "")
-        save(context, base, result.token, result.username)
+        save(context, base, result.token, result.username, result.role, result.permissions)
         return result
     }
 
@@ -92,7 +163,11 @@ object FasonAccount {
         if (token.isEmpty()) throw IllegalStateException(root.optString("error", "Login failed"))
         val role = user.optString("role", "user")
         val uname = user.optString("username", fallbackUsername)
-        return LoginResult(token, uname, role)
+        val permissions = buildList {
+            val arr = data.optJSONArray("permissions") ?: user.optJSONArray("permissions")
+            if (arr != null) for (i in 0 until arr.length()) add(arr.optString(i))
+        }
+        return LoginResult(token, uname, role, permissions)
     }
 
     fun fetchVpnKey(context: Context): VpnKeyResult {
@@ -122,7 +197,27 @@ object FasonAccount {
         return try {
             when (val code = conn.responseCode) {
                 401, 403 -> false
-                in 200..299 -> true
+                in 200..299 -> {
+                    val text = conn.inputStream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+                    runCatching {
+                        val data = JSONObject(text).optJSONObject("data")
+                        if (data != null) {
+                            val permissions = buildList {
+                                val arr = data.optJSONArray("permissions")
+                                if (arr != null) for (i in 0 until arr.length()) add(arr.optString(i))
+                            }
+                            save(
+                                context,
+                                getServerUrl(context),
+                                token,
+                                data.optString("username", getUsername(context)),
+                                data.optString("role", getRole(context)),
+                                permissions
+                            )
+                        }
+                    }
+                    true
+                }
                 else -> throw IllegalStateException("HTTP $code")
             }
         } finally {
@@ -144,14 +239,18 @@ object FasonAccount {
         return root.optJSONObject("data") ?: throw IllegalStateException(root.optString("error", "Сервер не вернул данные дашборда"))
     }
 
+    // ---- VPN Panel ----
+
+    private const val VPN_PANEL = "/vpn-panel/v1"
+
     fun fetchVpnPanel(context: Context): JSONObject {
         val base = getServerUrl(context)
         val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
-        val peers = getJson("$base/vpn-panel/v1/peers", token)
-        val summary = getJson("$base/vpn-panel/v1/summary", token)
-        val interfaces = getJson("$base/vpn-panel/v1/interfaces", token)
+        val peers = getJson("$base$VPN_PANEL/peers", token)
+        val summary = getJson("$base$VPN_PANEL/summary", token)
+        val interfaces = getJson("$base$VPN_PANEL/interfaces", token)
         val health = try {
-            getJson("$base/vpn-panel/v1/health", token)
+            getJson("$base$VPN_PANEL/health", token)
         } catch (e: Throwable) {
             JSONObject()
         }
@@ -162,28 +261,94 @@ object FasonAccount {
             .put("health", health)
     }
 
-    private fun postJson(url: String, body: String, token: String?): JSONObject {
+    fun createPeer(context: Context, name: String, interfaceName: String, limitGb: Double, profile: String): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val body = JSONObject()
+            .put("name", name)
+            .put("interface", interfaceName)
+            .put("limitGb", limitGb)
+            .put("profile", profile)
+            .toString()
+        return requestJson("POST", "$base$VPN_PANEL/peers", token, body)
+    }
+
+    fun renamePeer(context: Context, publicKey: String, name: String): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val body = JSONObject().put("name", name).toString()
+        return requestJson("PATCH", "$base$VPN_PANEL/peers/${encodeKey(publicKey)}/name", token, body)
+    }
+
+    fun setPeerLimit(context: Context, publicKey: String, limitGb: Double): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val body = JSONObject().put("limitGb", limitGb).toString()
+        return requestJson("PATCH", "$base$VPN_PANEL/peers/${encodeKey(publicKey)}/limit", token, body)
+    }
+
+    fun setPeerProfile(context: Context, publicKey: String, profile: String): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val body = JSONObject().put("profile", profile).toString()
+        return requestJson("POST", "$base$VPN_PANEL/peers/${encodeKey(publicKey)}/profile", token, body)
+    }
+
+    fun setPeerEnabled(context: Context, publicKey: String, enabled: Boolean): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val action = if (enabled) "enable" else "disable"
+        return requestJson("POST", "$base$VPN_PANEL/peers/${encodeKey(publicKey)}/$action", token, null)
+    }
+
+    fun removePeer(context: Context, publicKey: String): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        return requestJson("DELETE", "$base$VPN_PANEL/peers/${encodeKey(publicKey)}", token, null)
+    }
+
+    fun fetchPeerConfig(context: Context, publicKey: String): String {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val root = getJson("$base$VPN_PANEL/peers/${encodeKey(publicKey)}/config", token)
+        return root.optString("config", "")
+    }
+
+    fun fetchPeerHistory(context: Context, publicKey: String): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        return getJson("$base$VPN_PANEL/peers/${encodeKey(publicKey)}/history?limit=200", token)
+    }
+
+    fun fetchPeerActivity(context: Context, publicKey: String): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        return getJson("$base$VPN_PANEL/peers/${encodeKey(publicKey)}/activity?days=30&limit=200", token)
+    }
+
+    private fun encodeKey(publicKey: String): String =
+        URLEncoder.encode(publicKey, "UTF-8").replace("+", "%20")
+
+    private fun requestJson(method: String, url: String, token: String?, body: String?): JSONObject {
         val conn = (URL(url).openConnection() as HttpURLConnection)
-        conn.requestMethod = "POST"
+        conn.requestMethod = method
         conn.connectTimeout = 15000
-        conn.readTimeout = 20000
-        conn.doOutput = true
-        conn.setRequestProperty("Content-Type", "application/json")
+        conn.readTimeout = 30000
         conn.setRequestProperty("Accept", "application/json")
         if (!token.isNullOrEmpty()) conn.setRequestProperty("Authorization", "Bearer $token")
-        OutputStreamWriter(conn.outputStream).use { it.write(body) }
+        if (body != null) {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            OutputStreamWriter(conn.outputStream).use { it.write(body) }
+        }
         return readResponse(conn)
     }
 
-    private fun getJson(url: String, token: String?): JSONObject {
-        val conn = (URL(url).openConnection() as HttpURLConnection)
-        conn.requestMethod = "GET"
-        conn.connectTimeout = 15000
-        conn.readTimeout = 20000
-        conn.setRequestProperty("Accept", "application/json")
-        if (!token.isNullOrEmpty()) conn.setRequestProperty("Authorization", "Bearer $token")
-        return readResponse(conn)
-    }
+    private fun postJson(url: String, body: String, token: String?): JSONObject =
+        requestJson("POST", url, token, body)
+
+    private fun getJson(url: String, token: String?): JSONObject =
+        requestJson("GET", url, token, null)
 
     private fun readResponse(conn: HttpURLConnection): JSONObject {
         val code = conn.responseCode
@@ -191,7 +356,7 @@ object FasonAccount {
         val text = stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
         val json = runCatching { JSONObject(text) }.getOrElse { JSONObject().put("error", text.take(500)) }
         if (code !in 200..299) {
-            val msg = json.optString("error", json.optString("message", "HTTP "))
+            val msg = json.optString("error", json.optString("message", "HTTP $code")).ifEmpty { "HTTP $code" }
             throw IllegalStateException(msg)
         }
         return json
