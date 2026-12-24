@@ -2555,7 +2555,7 @@ class AccountActivity : AppCompatActivity() {
                     .setItems(labels) { _, which ->
                         val ownerId = candidates[which].first
                         runAdminAction({ loadDevices() }) {
-                            FasonAccount.assignDevice(this, id, ownerId)
+                            FasonAccount.assignDevice(this@AccountActivity, id, ownerId)
                         }
                     }
                     .setNegativeButton("Отмена", null)
