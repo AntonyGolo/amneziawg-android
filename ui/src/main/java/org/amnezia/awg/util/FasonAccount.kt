@@ -326,6 +326,208 @@ object FasonAccount {
         return getJson("$base$VPN_PANEL/peers/${encodeKey(publicKey)}/activity?days=30&limit=200", token)
     }
 
+    // ---- Admin: users ----
+
+    fun fetchUsers(context: Context): JSONArray {
+        val root = getJson("${getServerUrl(context)}/api/users", tokenOrThrow(context))
+        return root.optJSONArray("data") ?: JSONArray()
+    }
+
+    fun fetchPermissionsSchema(context: Context): JSONObject {
+        val root = getJson("${getServerUrl(context)}/api/users/permissions-schema", tokenOrThrow(context))
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun createUser(
+        context: Context,
+        username: String,
+        email: String,
+        password: String,
+        role: String,
+        permissions: List<String>? = null,
+        validityDays: Int? = null
+    ): JSONObject {
+        val body = JSONObject()
+            .put("username", username)
+            .put("email", email)
+            .put("password", password)
+            .put("role", role)
+        if (permissions != null) body.put("permissions", JSONArray(permissions))
+        if (validityDays != null) body.put("validityDays", validityDays)
+        return requestJson("POST", "${getServerUrl(context)}/api/users", tokenOrThrow(context), body.toString())
+    }
+
+    fun updateUser(context: Context, id: String, body: JSONObject): JSONObject =
+        requestJson("PUT", "${getServerUrl(context)}/api/users/${encodeKey(id)}", tokenOrThrow(context), body.toString())
+
+    fun updateUserPermissions(context: Context, id: String, permissions: List<String>): JSONObject =
+        requestJson(
+            "PUT",
+            "${getServerUrl(context)}/api/users/${encodeKey(id)}/permissions",
+            tokenOrThrow(context),
+            JSONObject().put("permissions", JSONArray(permissions)).toString()
+        )
+
+    fun resetUserPassword(context: Context, id: String, password: String): JSONObject =
+        requestJson(
+            "PUT",
+            "${getServerUrl(context)}/api/users/${encodeKey(id)}/password",
+            tokenOrThrow(context),
+            JSONObject().put("password", password).toString()
+        )
+
+    fun getUserSecret(context: Context, id: String): String {
+        val root = getJson("${getServerUrl(context)}/api/users/${encodeKey(id)}/secret", tokenOrThrow(context))
+        return root.optJSONObject("data")?.optString("deviceSecret", "") ?: ""
+    }
+
+    fun regenerateUserSecret(context: Context, id: String): String {
+        val root = requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/users/${encodeKey(id)}/regenerate-secret",
+            tokenOrThrow(context),
+            null
+        )
+        return root.optJSONObject("data")?.optString("deviceSecret", "") ?: ""
+    }
+
+    fun deleteUser(context: Context, id: String): JSONObject =
+        requestJson("DELETE", "${getServerUrl(context)}/api/users/${encodeKey(id)}", tokenOrThrow(context), null)
+
+    // ---- Admin: logs ----
+
+    fun fetchLogs(context: Context, type: String?, category: String?, search: String?, limit: Int = 100, offset: Int = 0): JSONObject {
+        val params = ArrayList<String>()
+        if (!type.isNullOrEmpty()) params.add("type=${encodeKey(type)}")
+        if (!category.isNullOrEmpty()) params.add("category=${encodeKey(category)}")
+        if (!search.isNullOrEmpty()) params.add("search=${encodeKey(search)}")
+        params.add("limit=$limit")
+        params.add("offset=$offset")
+        return getJson("${getServerUrl(context)}/api/logs?${params.joinToString("&")}", tokenOrThrow(context))
+    }
+
+    fun fetchLogStats(context: Context): JSONObject {
+        val root = getJson("${getServerUrl(context)}/api/logs/stats", tokenOrThrow(context))
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun clearLogs(context: Context): JSONObject =
+        requestJson("POST", "${getServerUrl(context)}/api/logs/clear", tokenOrThrow(context), null)
+
+    // ---- Admin: payments ----
+
+    fun fetchPaymentRequests(context: Context, status: String?, search: String?): JSONObject {
+        val params = ArrayList<String>()
+        if (!status.isNullOrEmpty()) params.add("status=${encodeKey(status)}")
+        if (!search.isNullOrEmpty()) params.add("search=${encodeKey(search)}")
+        val query = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+        val root = getJson("${getServerUrl(context)}/api/payments/requests$query", tokenOrThrow(context))
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun approvePaymentRequest(context: Context, id: Long, adminNote: String?): JSONObject =
+        requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/payments/requests/$id/approve",
+            tokenOrThrow(context),
+            JSONObject().put("adminNote", adminNote ?: "").toString()
+        )
+
+    fun rejectPaymentRequest(context: Context, id: Long, reason: String): JSONObject =
+        requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/payments/requests/$id/reject",
+            tokenOrThrow(context),
+            JSONObject().put("reason", reason).toString()
+        )
+
+    // ---- Admin: settings ----
+
+    fun fetchConfig(context: Context): JSONObject {
+        val root = getJson("${getServerUrl(context)}/api/config", tokenOrThrow(context))
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun setConfig(context: Context, key: String, value: String): JSONObject =
+        requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/config",
+            tokenOrThrow(context),
+            JSONObject().put("key", key).put("value", value).toString()
+        )
+
+    // ---- Admin: devices ----
+
+    fun fetchDevices(context: Context): JSONObject {
+        val root = getJson("${getServerUrl(context)}/api/clients", tokenOrThrow(context))
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun fetchDevicePage(context: Context, id: String, page: String): Any? {
+        val root = getJson("${getServerUrl(context)}/api/client/${encodeKey(id)}/$page", tokenOrThrow(context))
+        return root.opt("data")
+    }
+
+    fun sendDeviceCommand(
+        context: Context,
+        id: String,
+        type: String,
+        action: String,
+        params: JSONObject? = null
+    ): JSONObject =
+        requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/cmd/${encodeKey(id)}/$type/$action",
+            tokenOrThrow(context),
+            (params ?: JSONObject()).toString()
+        )
+
+    fun setDeviceGpsInterval(context: Context, id: String, interval: Int): JSONObject =
+        requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/gps/${encodeKey(id)}/$interval",
+            tokenOrThrow(context),
+            null
+        )
+
+    fun stopDeviceStreams(context: Context, id: String): JSONObject =
+        requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/client/${encodeKey(id)}/streams/stop",
+            tokenOrThrow(context),
+            null
+        )
+
+    fun clearDevicePage(context: Context, id: String, page: String): JSONObject =
+        requestJson(
+            "DELETE",
+            "${getServerUrl(context)}/api/client/${encodeKey(id)}/data/$page",
+            tokenOrThrow(context),
+            null
+        )
+
+    fun deleteDevice(context: Context, id: String): JSONObject =
+        requestJson("DELETE", "${getServerUrl(context)}/api/client/${encodeKey(id)}", tokenOrThrow(context), null)
+
+    fun assignDevice(context: Context, id: String, ownerId: String): JSONObject =
+        requestJson(
+            "PUT",
+            "${getServerUrl(context)}/api/client/${encodeKey(id)}/assign",
+            tokenOrThrow(context),
+            JSONObject().put("ownerId", ownerId).toString()
+        )
+
+    fun unassignDevice(context: Context, id: String): JSONObject =
+        requestJson(
+            "PUT",
+            "${getServerUrl(context)}/api/client/${encodeKey(id)}/unassign",
+            tokenOrThrow(context),
+            null
+        )
+
+    private fun tokenOrThrow(context: Context): String =
+        getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+
     private fun encodeKey(publicKey: String): String =
         URLEncoder.encode(publicKey, "UTF-8").replace("+", "%20")
 
