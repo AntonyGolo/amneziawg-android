@@ -525,6 +525,111 @@ object FasonAccount {
             null
         )
 
+    // ---- Builder ----
+
+    fun fetchBuilderServerUrl(context: Context): JSONObject {
+        val root = getJson("${getServerUrl(context)}/api/builder/server-url", tokenOrThrow(context))
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun fetchBuilderStatus(context: Context): JSONObject? {
+        val root = getJson("${getServerUrl(context)}/api/builder/status", tokenOrThrow(context))
+        return root.optJSONObject("data")
+    }
+
+    fun startBuilderBuild(context: Context, fields: Map<String, String>): JSONObject {
+        val boundary = "----GOLOAiBuilder${System.currentTimeMillis()}"
+        val conn = (URL("${getServerUrl(context)}/api/builder/build").openConnection() as HttpURLConnection)
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 600000
+        conn.doOutput = true
+        conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("Authorization", "Bearer ${tokenOrThrow(context)}")
+        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+        OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
+            for ((key, value) in fields) {
+                writer.write("--$boundary\r\n")
+                writer.write("Content-Disposition: form-data; name=\"${key.replace("\"", "")}\"\r\n\r\n")
+                writer.write(value)
+                writer.write("\r\n")
+            }
+            writer.write("--$boundary--\r\n")
+            writer.flush()
+        }
+        return readResponse(conn)
+    }
+
+    fun downloadBuiltApk(context: Context): ByteArray {
+        val conn = (URL("${getServerUrl(context)}/api/builder/download").openConnection() as HttpURLConnection)
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 300000
+        conn.setRequestProperty("Accept", "application/octet-stream")
+        conn.setRequestProperty("Authorization", "Bearer ${tokenOrThrow(context)}")
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            val text = conn.errorStream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+            val json = runCatching { JSONObject(text) }.getOrNull()
+            val msg = json?.optString("error", json.optString("message", "HTTP $code"))?.ifEmpty { "HTTP $code" }
+                ?: text.take(200).ifEmpty { "HTTP $code" }
+            throw IllegalStateException(msg)
+        }
+        return conn.inputStream.use { it.readBytes() }
+    }
+
+    // ---- VMS (Видеонаблюдение) ----
+
+    fun fetchVmsCameras(context: Context): JSONArray {
+        val root = getJson("${getServerUrl(context)}/api/vms/cameras", tokenOrThrow(context))
+        return root.optJSONArray("data") ?: JSONArray()
+    }
+
+    fun fetchVmsEvents(context: Context, limit: Int = 100): JSONArray {
+        val root = getJson("${getServerUrl(context)}/api/vms/events?limit=$limit", tokenOrThrow(context))
+        return root.optJSONArray("data") ?: JSONArray()
+    }
+
+    fun fetchVmsRecordings(context: Context, cameraId: String? = null, limit: Int? = null): JSONArray {
+        val params = ArrayList<String>()
+        params.add("with_urls=true")
+        if (!cameraId.isNullOrEmpty()) params.add("camera_id=${encodeKey(cameraId)}")
+        if (limit != null) params.add("limit=$limit")
+        val root = getJson(
+            "${getServerUrl(context)}/api/vms/recordings?${params.joinToString("&")}",
+            tokenOrThrow(context)
+        )
+        return root.optJSONArray("data") ?: JSONArray()
+    }
+
+    fun fetchVmsStorageStats(context: Context): JSONObject {
+        val root = getJson("${getServerUrl(context)}/api/vms/settings/storage/stats", tokenOrThrow(context))
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun testVmsStorage(context: Context): JSONObject {
+        val root = requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/vms/settings/storage/test",
+            tokenOrThrow(context),
+            "{}"
+        )
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun deleteVmsCamera(context: Context, id: String): JSONObject =
+        requestJson("DELETE", "${getServerUrl(context)}/api/vms/cameras/${encodeKey(id)}", tokenOrThrow(context), null)
+
+    fun testVmsCamera(context: Context, id: String): JSONObject {
+        val root = requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/vms/cameras/${encodeKey(id)}/test",
+            tokenOrThrow(context),
+            "{}"
+        )
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
     private fun tokenOrThrow(context: Context): String =
         getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
 

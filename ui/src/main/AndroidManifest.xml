@@ -92,6 +92,60 @@
             android:exported="false" />
 
         <activity
+            android:name=".activity.DashboardActivity"
+            android:label="Dashboard"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.DevicesActivity"
+            android:label="Devices"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.UsersActivity"
+            android:label="Users"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.BuilderActivity"
+            android:label="Builder"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.SiteSettingsActivity"
+            android:label="Settings"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.LogsActivity"
+            android:label="Logs"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.VpnPanelActivity"
+            android:label="VPN Panel"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.VmsActivity"
+            android:label="Видеонаблюдение"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.PaymentsActivity"
+            android:label="Payments"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".activity.PlansActivity"
             android:label="Тарифы"
             android:parentActivityName=".activity.MainActivity"
