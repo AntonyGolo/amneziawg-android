@@ -144,6 +144,24 @@ object FasonAccount {
         return root.optJSONObject("data") ?: throw IllegalStateException(root.optString("error", "Сервер не вернул данные дашборда"))
     }
 
+    fun fetchVpnPanel(context: Context): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val peers = getJson("$base/vpn-panel/v1/peers", token)
+        val summary = getJson("$base/vpn-panel/v1/summary", token)
+        val interfaces = getJson("$base/vpn-panel/v1/interfaces", token)
+        val health = try {
+            getJson("$base/vpn-panel/v1/health", token)
+        } catch (e: Throwable) {
+            JSONObject()
+        }
+        return JSONObject()
+            .put("peers", peers)
+            .put("summary", summary)
+            .put("interfaces", interfaces)
+            .put("health", health)
+    }
+
     private fun postJson(url: String, body: String, token: String?): JSONObject {
         val conn = (URL(url).openConnection() as HttpURLConnection)
         conn.requestMethod = "POST"

@@ -35,6 +35,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 class AccountActivity : AppCompatActivity() {
     private lateinit var usernameField: EditText
@@ -47,6 +50,8 @@ class AccountActivity : AppCompatActivity() {
     private lateinit var statusBadge: TextView
     private lateinit var twoFactorCard: LinearLayout
     private lateinit var dashboardContainer: LinearLayout
+    private lateinit var vpnCard: LinearLayout
+    private lateinit var vpnContainer: LinearLayout
 
     private var pendingChallenge: String? = null
     private var animateIndex = 0
@@ -93,6 +98,7 @@ class AccountActivity : AppCompatActivity() {
         passwordField.visibility = visibility
         loginButton.visibility = visibility
         dashboardContainer.visibility = if (visible) View.GONE else View.VISIBLE
+        vpnCard.visibility = if (visible) View.GONE else View.VISIBLE
     }
 
     private fun validateSavedSession() {
@@ -102,6 +108,7 @@ class AccountActivity : AppCompatActivity() {
                 if (valid) {
                     refreshStatus("Нажмите «Получить VPN-ключ и импортировать», чтобы загрузить ключ.")
                     loadDashboard()
+                    loadVpnPanel()
                 } else {
                     FasonAccount.clearToken(this@AccountActivity)
                     showLoginForm(true)
@@ -155,6 +162,7 @@ class AccountActivity : AppCompatActivity() {
         Toast.makeText(this, "Вход выполнен", Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK)
         loadDashboard()
+        loadVpnPanel()
     }
 
     private fun doLogin() {
@@ -302,24 +310,10 @@ class AccountActivity : AppCompatActivity() {
             textView("Dashboard", 17f, pal.textPrimary, bold = true),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        headerRow.addView(
-            MaterialButton(this).apply {
-                text = "Обновить"
-                isAllCaps = false
-                textSize = 12f
-                cornerRadius = dp(12)
-                backgroundTintList = ColorStateList.valueOf(pal.chipBg)
-                setTextColor(pal.textPrimary)
-                strokeColor = ColorStateList.valueOf(pal.cardStroke)
-                strokeWidth = dp(1)
-                insetTop = 0
-                insetBottom = 0
-                minWidth = 0
-                minHeight = dp(34)
-                setPadding(dp(12), 0, dp(12), 0)
-                setOnClickListener { loadDashboard() }
-            }
-        )
+        headerRow.addView(smallButton("Обновить") {
+            loadDashboard()
+            loadVpnPanel()
+        })
         dashboardContainer.addView(headerRow)
         dashboardContainer.addView(textView("Ваши устройства и состояние системы", 12f, pal.textSecondary))
 
@@ -378,18 +372,7 @@ class AccountActivity : AppCompatActivity() {
         fleetRow.addView(textView("$onlineCount / $total", 12f, pal.textPrimary, bold = true))
         dashboardContainer.addView(fleetRow)
 
-        dashboardContainer.addView(
-            ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progress = onlinePct
-                progressTintList = ColorStateList.valueOf(pal.enabledText)
-                progressBackgroundTintList = ColorStateList.valueOf(pal.cardStroke)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(8)
-                ).apply { topMargin = dp(6) }
-            }
-        )
+        dashboardContainer.addView(progressBar(onlinePct))
 
         val recent = ArrayList<JSONObject>()
         for (i in 0 until online.length()) online.optJSONObject(i)?.let { recent.add(it) }
@@ -470,6 +453,465 @@ class AccountActivity : AppCompatActivity() {
         }
     }
 
+    // ---- VPN Panel (GET /vpn-panel/v1/*) ----
+
+    private fun loadVpnPanel() {
+        if (!hasSavedSession()) return
+        vpnContainer.removeAllViews()
+        vpnContainer.addView(textView("Загрузка VPN Panel...", 13f, pal.textSecondary))
+        lifecycleScope.launch {
+            try {
+                val data = withContext(Dispatchers.IO) { FasonAccount.fetchVpnPanel(this@AccountActivity) }
+                renderVpnPanel(data)
+            } catch (e: Throwable) {
+                renderVpnError(e.message ?: "неизвестная ошибка")
+            }
+        }
+    }
+
+    private fun renderVpnPanel(data: JSONObject) {
+        vpnContainer.removeAllViews()
+
+        val peersRoot = data.optJSONObject("peers") ?: JSONObject()
+        val peers = peersRoot.optJSONArray("peers") ?: JSONArray()
+        val poller = peersRoot.optJSONObject("poller") ?: JSONObject()
+        val agentError = peersRoot.optString("agentError")
+        val subscriptionActive = peersRoot.optBoolean("subscriptionActive", true)
+        val canCreateKeys = peersRoot.optBoolean("canCreateKeys", false)
+        val maxKeys = peersRoot.optInt("maxKeys", 0)
+        val summary = data.optJSONObject("summary") ?: JSONObject()
+        val interfaces = (data.optJSONObject("interfaces") ?: JSONObject()).optJSONArray("interfaces") ?: JSONArray()
+        val health = data.optJSONObject("health") ?: JSONObject()
+        val agentOk = agentError.isEmpty() && health.length() > 0 && health.optString("status") != "error"
+
+        val now = System.currentTimeMillis()
+        val onlineWindow = 3 * 60 * 1000L
+        var onlineCount = 0
+        var enabledCount = 0
+        var totalTraffic = 0L
+        var rxTotal = 0L
+        var txTotal = 0L
+        for (i in 0 until peers.length()) {
+            val peer = peers.optJSONObject(i) ?: continue
+            if (peer.optInt("enabled", 1) != 0) enabledCount++
+            val handshake = parseTime(peer.optString("latestHandshake"))
+            if (handshake > 0 && now - handshake < onlineWindow) onlineCount++
+            val rx = peer.optLong("transferRx", 0L)
+            val tx = peer.optLong("transferTx", 0L)
+            rxTotal += rx
+            txTotal += tx
+            totalTraffic += rx + tx
+        }
+        val onlinePct = if (peers.length() > 0) Math.round(onlineCount * 100.0 / peers.length()).toInt() else 0
+
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headerRow.addView(
+            textView("VPN Panel", 17f, pal.textPrimary, bold = true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        headerRow.addView(smallButton("Обновить") { loadVpnPanel() })
+        vpnContainer.addView(headerRow)
+        vpnContainer.addView(textView("WireGuard-сервер, пиры и трафик", 12f, pal.textSecondary))
+
+        if (!subscriptionActive) {
+            vpnContainer.addView(
+                textView(
+                    "Требуется подписка: создание и включение VPN-ключей заблокировано до оплаты.",
+                    12f,
+                    pal.accent
+                ).apply { setPadding(0, dp(8), 0, 0) }
+            )
+        }
+
+        val interfaceNames = buildList {
+            for (i in 0 until interfaces.length()) add(interfaces.optString(i))
+        }
+        val tiles = listOf(
+            Triple("Всего пиров", peers.length().toString(), "$enabledCount включено"),
+            Triple("Онлайн сейчас", onlineCount.toString(), if (peers.length() > 0) "$onlinePct% пиров" else null),
+            Triple("Трафик", fmtBytes(totalTraffic), "↓ ${fmtBytes(rxTotal)} · ↑ ${fmtBytes(txTotal)}"),
+            Triple("Интерфейсы", interfaces.length().toString(), interfaceNames.joinToString(", ").ifEmpty { "—" })
+        )
+        addTileGrid(tiles)
+
+        vpnContainer.addView(
+            textView("Статус сервера", 15f, pal.textPrimary, bold = true).apply {
+                setPadding(0, dp(16), 0, dp(2))
+            }
+        )
+        vpnContainer.addView(textView("AmneziaWG-агент и поллер", 12f, pal.textSecondary))
+
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        statusRow.addView(
+            textView("Пиры онлайн  $onlineCount / ${peers.length()}", 12f, pal.textSecondary),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        statusRow.addView(
+            badge(
+                if (agentOk) "Работает" else "Недоступен",
+                if (agentOk) pal.enabledBg else pal.disabledBg,
+                if (agentOk) pal.enabledText else pal.disabledText
+            )
+        )
+        vpnContainer.addView(statusRow)
+        vpnContainer.addView(progressBar(onlinePct))
+
+        val pollerTiles = listOf(
+            "Включено" to enabledCount.toString(),
+            "Отключено" to (peers.length() - enabledCount).toString(),
+            "Интервал опроса" to "${poller.optInt("intervalSeconds", 30)}с",
+            "Последний опрос" to ageText(parseTime(poller.optString("lastPoll")))
+        )
+        for (i in pollerTiles.indices step 2) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+            row.addView(
+                metricTile(pollerTiles[i].first, pollerTiles[i].second),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+            )
+            if (i + 1 < pollerTiles.size) {
+                row.addView(
+                    metricTile(pollerTiles[i + 1].first, pollerTiles[i + 1].second),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                )
+            } else {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            vpnContainer.addView(row)
+        }
+
+        val pollerError = poller.optString("lastError")
+        if (pollerError.isNotEmpty()) {
+            vpnContainer.addView(textView("Поллер: $pollerError", 12f, pal.textSecondary).apply { setPadding(0, dp(6), 0, 0) })
+        }
+        if (agentError.isNotEmpty()) {
+            vpnContainer.addView(textView("Агент: $agentError", 12f, pal.textSecondary).apply { setPadding(0, dp(6), 0, 0) })
+        }
+        if (interfaceNames.isNotEmpty()) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+            row.addView(
+                textView("Интерфейсы", 11f, pal.textSecondary),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(8)
+                }
+            )
+            interfaceNames.forEach { name -> row.addView(badge(name, pal.chipBg, pal.chipText)) }
+            vpnContainer.addView(row)
+        }
+
+        vpnContainer.addView(
+            textView("Топ по трафику", 15f, pal.textPrimary, bold = true).apply {
+                setPadding(0, dp(16), 0, dp(2))
+            }
+        )
+        if (peers.length() == 0 || totalTraffic == 0L) {
+            vpnContainer.addView(textView("Данные о трафике появятся после первого опроса.", 12f, pal.textSecondary))
+        } else {
+            val top = (0 until peers.length()).mapNotNull { peers.optJSONObject(it) }
+                .sortedByDescending { it.optLong("transferRx", 0L) + it.optLong("transferTx", 0L) }
+                .take(3)
+            for (peer in top) {
+                val bytes = peer.optLong("transferRx", 0L) + peer.optLong("transferTx", 0L)
+                val pct = Math.max(2, Math.round(bytes * 100.0 / totalTraffic).toInt())
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(8) }
+                }
+                row.addView(
+                    textView(peerLabel(peer), 12f, pal.textPrimary),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                )
+                row.addView(textView(fmtBytes(bytes), 12f, pal.textSecondary))
+                vpnContainer.addView(row)
+                vpnContainer.addView(progressBar(pct))
+            }
+        }
+
+        vpnContainer.addView(
+            textView("Пиры (${peers.length()})", 15f, pal.textPrimary, bold = true).apply {
+                setPadding(0, dp(16), 0, dp(4))
+            }
+        )
+        if (peers.length() == 0) {
+            val hint = if (canCreateKeys && maxKeys > 0) {
+                "Создайте первый ключ, чтобы подключить устройство к VPN-серверу."
+            } else {
+                "Ваш активный пакет не включает создание VPN-ключей."
+            }
+            vpnContainer.addView(textView("Пиров VPN пока нет. $hint", 12f, pal.textSecondary))
+        } else {
+            for (i in 0 until peers.length()) {
+                val peer = peers.optJSONObject(i) ?: continue
+                vpnContainer.addView(peerCard(peer, summary.optJSONObject(peer.optString("publicKey"))))
+            }
+        }
+    }
+
+    private fun addTileGrid(tiles: List<Triple<String, String, String?>>) {
+        for (i in tiles.indices step 2) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+            row.addView(
+                statTile(tiles[i]),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+            )
+            if (i + 1 < tiles.size) {
+                row.addView(statTile(tiles[i + 1]), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            } else {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            vpnContainer.addView(row)
+        }
+    }
+
+    private fun peerCard(peer: JSONObject, summary: JSONObject?): View {
+        val publicKey = peer.optString("publicKey")
+        val enabled = peer.optInt("enabled", 1) != 0
+        val handshake = parseTime(peer.optString("latestHandshake"))
+        val online = handshake > 0 && System.currentTimeMillis() - handshake < 3 * 60 * 1000L
+        val profile = peer.optString("profile", "adult")
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(pal.chipBg)
+                setStroke(dp(1), pal.cardStroke)
+            }
+        }
+
+        box.addView(textView(peerLabel(peer), 14f, pal.textPrimary, bold = true))
+        val subtitle = listOf(peer.optString("address"), peer.optString("interface"))
+            .filter { it.isNotEmpty() }
+            .joinToString(" · ")
+            .ifEmpty { shortKey(publicKey) }
+        box.addView(textView(subtitle, 11f, pal.textSecondary))
+        box.addView(textView("IP: ${peer.optString("ip").ifEmpty { "—" }}", 11f, pal.textSecondary))
+
+        val badges = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        if (online && enabled) {
+            badges.addView(
+                badge("Онлайн", pal.enabledBg, pal.enabledText),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(6)
+                }
+            )
+        }
+        badges.addView(
+            badge(
+                if (enabled) "Включён" else "Отключён",
+                if (enabled) pal.enabledBg else pal.disabledBg,
+                if (enabled) pal.enabledText else pal.disabledText
+            ),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+        )
+        badges.addView(
+            badge(
+                if (profile == "child") "Детский" else "Взрослый",
+                pal.badgeBg,
+                pal.badgeText
+            )
+        )
+        box.addView(badges)
+
+        val day = summary?.optJSONObject("day")
+        val week = summary?.optJSONObject("week")
+        val month = summary?.optJSONObject("month")
+        val metrics = listOf(
+            "Всего" to fmtBytes(peer.optLong("transferRx", 0L) + peer.optLong("transferTx", 0L)),
+            "Сегодня" to fmtBytes(periodBytes(day)),
+            "Неделя" to fmtBytes(periodBytes(week)),
+            "Месяц" to fmtBytes(periodBytes(month)),
+            "Онлайн сегодня" to fmtDuration(day?.optLong("onlineSeconds", 0L) ?: 0L),
+            "Онлайн месяц" to fmtDuration(month?.optLong("onlineSeconds", 0L) ?: 0L)
+        )
+        for (i in metrics.indices step 3) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+            for (j in 0 until 3) {
+                val idx = i + j
+                val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                if (j < 2) params.marginEnd = dp(6)
+                if (idx < metrics.size) {
+                    row.addView(metricTile(metrics[idx].first, metrics[idx].second), params)
+                } else {
+                    row.addView(View(this), params)
+                }
+            }
+            box.addView(row)
+        }
+
+        val footer = ArrayList<String>()
+        footer.add("↓ ${fmtBytes(peer.optLong("transferRx", 0L))} · ↑ ${fmtBytes(peer.optLong("transferTx", 0L))}")
+        footer.add("Handshake: ${ageText(handshake)}")
+        val limit = peer.optLong("limitBytes", 0L)
+        if (limit > 0) footer.add("Лимит: ${fmtBytes(limit)}")
+        if (summary == null) footer.add("Нет статистики трафика")
+        box.addView(textView(footer.joinToString("   "), 11f, pal.textSecondary).apply { setPadding(0, dp(8), 0, 0) })
+
+        return box
+    }
+
+    private fun metricTile(label: String, value: String): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(10).toFloat()
+                setColor(pal.card)
+                setStroke(dp(1), pal.cardStroke)
+            }
+        }
+        box.addView(textView(label, 10f, pal.textSecondary))
+        box.addView(textView(value, 13f, pal.textPrimary, bold = true))
+        return box
+    }
+
+    private fun progressBar(pct: Int): ProgressBar =
+        ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = pct
+            progressTintList = ColorStateList.valueOf(pal.enabledText)
+            progressBackgroundTintList = ColorStateList.valueOf(pal.cardStroke)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(8)
+            ).apply { topMargin = dp(6) }
+        }
+
+    private fun smallButton(label: String, onClick: () -> Unit): MaterialButton =
+        MaterialButton(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 12f
+            cornerRadius = dp(12)
+            backgroundTintList = ColorStateList.valueOf(pal.chipBg)
+            setTextColor(pal.textPrimary)
+            strokeColor = ColorStateList.valueOf(pal.cardStroke)
+            strokeWidth = dp(1)
+            insetTop = 0
+            insetBottom = 0
+            minWidth = 0
+            minHeight = dp(34)
+            setPadding(dp(12), 0, dp(12), 0)
+            setOnClickListener { onClick() }
+        }
+
+    private fun renderVpnError(message: String) {
+        vpnContainer.removeAllViews()
+        vpnContainer.addView(textView("VPN Panel", 17f, pal.textPrimary, bold = true))
+        vpnContainer.addView(textView("Не удалось загрузить VPN Panel", 15f, pal.textPrimary, bold = true))
+        vpnContainer.addView(textView(message, 12f, pal.textSecondary))
+        vpnContainer.addView(secondaryButton(VIEW_VPN_REFRESH, "Повторить") { loadVpnPanel() })
+    }
+
+    private fun peerLabel(peer: JSONObject): String {
+        val name = peer.optString("name")
+        if (name.isNotEmpty()) return name
+        val address = peer.optString("address")
+        if (address.isNotEmpty()) return address
+        return shortKey(peer.optString("publicKey"))
+    }
+
+    private fun shortKey(key: String): String =
+        if (key.length > 18) "${key.take(10)}…${key.takeLast(6)}" else key
+
+    private fun periodBytes(period: JSONObject?): Long =
+        (period?.optLong("rxBytes", 0L) ?: 0L) + (period?.optLong("txBytes", 0L) ?: 0L)
+
+    private fun parseTime(value: String?): Long {
+        if (value.isNullOrEmpty()) return 0L
+        for (pattern in listOf("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'")) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.US)
+                    .apply { timeZone = TimeZone.getTimeZone("UTC") }
+                    .parse(value)?.time
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return 0L
+    }
+
+    private fun ageText(millis: Long): String {
+        if (millis <= 0) return "—"
+        val diff = Math.max(0L, System.currentTimeMillis() - millis)
+        val minutes = diff / 60000
+        return when {
+            minutes < 1 -> "только что"
+            minutes < 60 -> "${minutes}м назад"
+            minutes < 1440 -> "${minutes / 60}ч назад"
+            else -> "${minutes / 1440}д назад"
+        }
+    }
+
+    private fun fmtBytes(bytes: Long): String {
+        if (bytes <= 0) return "0 B"
+        val units = arrayOf("B", "KB", "MB", "GB", "TB")
+        val exp = Math.min((Math.log(bytes.toDouble()) / Math.log(1024.0)).toInt(), units.size - 1)
+        val value = bytes / Math.pow(1024.0, exp.toDouble())
+        val text = if (value >= 10 || exp == 0) Math.round(value * 10) / 10.0 else Math.round(value * 100) / 100.0
+        return "$text ${units[exp]}"
+    }
+
+    private fun fmtDuration(seconds: Long): String {
+        if (seconds <= 0) return "0м"
+        val days = seconds / 86400
+        val hours = (seconds % 86400) / 3600
+        val minutes = (seconds % 3600) / 60
+        return when {
+            days > 0 -> "${days}д ${hours}ч"
+            hours > 0 -> "${hours}ч ${minutes}м"
+            else -> "${minutes}м"
+        }
+    }
+
     // ---- UI ----
 
     private fun createContentView(): ScrollView {
@@ -515,6 +957,13 @@ class AccountActivity : AppCompatActivity() {
         loginCard.addView(dashboardContainer)
         content.addView(loginCard)
         animateIn(loginCard)
+
+        vpnCard = cardLayout()
+        vpnCard.visibility = View.GONE
+        vpnContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        vpnCard.addView(vpnContainer)
+        content.addView(vpnCard)
+        animateIn(vpnCard)
 
         codeField = field(
             "Код 2FA из приложения-аутентификатора",
@@ -710,5 +1159,6 @@ class AccountActivity : AppCompatActivity() {
         const val VIEW_VERIFY = 1004
         const val VIEW_PLANS = 1005
         const val VIEW_DASHBOARD_REFRESH = 1006
+        const val VIEW_VPN_REFRESH = 1007
     }
 }
