@@ -10,7 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiAccount
 import org.json.JSONObject
 
 class SiteSettingsActivity : SiteBaseActivity() {
@@ -34,7 +34,7 @@ class SiteSettingsActivity : SiteBaseActivity() {
         settingsContainer.addView(textView("Загрузка настроек...", 13f, pal.textSecondary))
         lifecycleScope.launch {
             try {
-                val config = withContext(Dispatchers.IO) { FasonAccount.fetchConfig(this@SiteSettingsActivity) }
+                val config = withContext(Dispatchers.IO) { GoloAiAccount.fetchConfig(this@SiteSettingsActivity) }
                 renderSettings(config)
             } catch (e: Throwable) {
                 renderAdminError(settingsContainer, "Настройки", e.message ?: "неизвестная ошибка") { loadSettings() }
@@ -61,7 +61,7 @@ class SiteSettingsActivity : SiteBaseActivity() {
             "build.showServerUrl" to "Показывать URL сервера при сборке",
             "security.allowRegistration" to "Разрешить регистрацию"
         )
-        if (FasonAccount.hasPermission(this, "settings:edit")) {
+        if (GoloAiAccount.hasPermission(this, "settings:edit")) {
             for ((key, label) in editable) {
                 val value = valueByPath(config, key)
                 if (value == null) continue
@@ -79,7 +79,7 @@ class SiteSettingsActivity : SiteBaseActivity() {
                 )
                 val next = if (value == "true") "false" else "true"
                 row.addView(actionButton("→ $next") {
-                    runAdminAction({ loadSettings() }) { FasonAccount.setConfig(this, key, next) }
+                    runAdminAction({ loadSettings() }) { GoloAiAccount.setConfig(this, key, next) }
                 })
                 settingsContainer.addView(row)
             }

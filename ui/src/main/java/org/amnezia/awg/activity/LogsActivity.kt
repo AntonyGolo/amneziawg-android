@@ -13,7 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiAccount
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -44,7 +44,7 @@ class LogsActivity : SiteBaseActivity() {
         lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val logs = FasonAccount.fetchLogs(
+                    val logs = GoloAiAccount.fetchLogs(
                         this@LogsActivity,
                         logsType,
                         null,
@@ -52,7 +52,7 @@ class LogsActivity : SiteBaseActivity() {
                         100,
                         0
                     )
-                    val stats = runCatching { FasonAccount.fetchLogStats(this@LogsActivity) }.getOrNull()
+                    val stats = runCatching { GoloAiAccount.fetchLogStats(this@LogsActivity) }.getOrNull()
                     logs to stats
                 }
                 logsData = result.first
@@ -78,7 +78,7 @@ class LogsActivity : SiteBaseActivity() {
             textView("Логи (${rows.length()})", 17f, pal.textPrimary, bold = true),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        if (FasonAccount.hasPermission(this, "logs:clear")) {
+        if (GoloAiAccount.hasPermission(this, "logs:clear")) {
             header.addView(smallButton("Очистить") { confirmClearLogs() })
         }
         header.addView(smallButton("Обновить") { loadLogs() })
@@ -218,7 +218,7 @@ class LogsActivity : SiteBaseActivity() {
             .setTitle("Очистить логи?")
             .setMessage("Все записи журнала будут удалены.")
             .setPositiveButton("Очистить") { _, _ ->
-                runAdminAction({ loadLogs() }) { FasonAccount.clearLogs(this) }
+                runAdminAction({ loadLogs() }) { GoloAiAccount.clearLogs(this) }
             }
             .setNegativeButton("Отмена", null)
             .show()

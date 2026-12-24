@@ -20,7 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiAccount
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -52,7 +52,7 @@ class VpnPanelActivity : SiteBaseActivity() {
         vpnContainer.addView(textView("Загрузка VPN Panel...", 13f, pal.textSecondary))
         lifecycleScope.launch {
             try {
-                val data = withContext(Dispatchers.IO) { FasonAccount.fetchVpnPanel(this@VpnPanelActivity) }
+                val data = withContext(Dispatchers.IO) { GoloAiAccount.fetchVpnPanel(this@VpnPanelActivity) }
                 renderVpnPanel(data)
             } catch (e: Throwable) {
                 renderVpnError(e.message ?: "неизвестная ошибка")
@@ -252,7 +252,7 @@ class VpnPanelActivity : SiteBaseActivity() {
                 setPadding(0, dp(16), 0, dp(4))
             }
         )
-        val canManage = FasonAccount.hasPermission(this, "vpn:access") || FasonAccount.isAdmin(this)
+        val canManage = GoloAiAccount.hasPermission(this, "vpn:access") || GoloAiAccount.isAdmin(this)
         if (peers.length() == 0) {
             val hint = if (canCreateKeys && maxKeys > 0) {
                 "Создайте первый ключ, чтобы подключить устройство к VPN-серверу."
@@ -391,7 +391,7 @@ class VpnPanelActivity : SiteBaseActivity() {
         row1.addView(actionButton("Имя") { showRenameDialog(peer) }, actionParams(true))
         row1.addView(
             actionButton(if (enabled) "Отключить" else "Включить") {
-                runPeerAction { FasonAccount.setPeerEnabled(this, peer.optString("publicKey"), !enabled) }
+                runPeerAction { GoloAiAccount.setPeerEnabled(this, peer.optString("publicKey"), !enabled) }
             },
             actionParams(false)
         )
@@ -406,7 +406,7 @@ class VpnPanelActivity : SiteBaseActivity() {
         val nextProfile = if (profile == "child") "adult" else "child"
         row2.addView(
             actionButton(if (profile == "child") "Профиль: детский" else "Профиль: взрослый") {
-                runPeerAction { FasonAccount.setPeerProfile(this, peer.optString("publicKey"), nextProfile) }
+                runPeerAction { GoloAiAccount.setPeerProfile(this, peer.optString("publicKey"), nextProfile) }
             },
             actionParams(true)
         )
@@ -444,7 +444,7 @@ class VpnPanelActivity : SiteBaseActivity() {
         lifecycleScope.launch {
             try {
                 val config = withContext(Dispatchers.IO) {
-                    FasonAccount.fetchPeerConfig(this@VpnPanelActivity, peer.optString("publicKey"))
+                    GoloAiAccount.fetchPeerConfig(this@VpnPanelActivity, peer.optString("publicKey"))
                 }
                 if (config.isEmpty()) {
                     Toast.makeText(this@VpnPanelActivity, "Конфиг не сохранён на сервере", Toast.LENGTH_LONG).show()
@@ -493,7 +493,7 @@ class VpnPanelActivity : SiteBaseActivity() {
                 if (name.isEmpty()) {
                     Toast.makeText(this, "Введите имя", Toast.LENGTH_SHORT).show()
                 } else {
-                    runPeerAction { FasonAccount.renamePeer(this, peer.optString("publicKey"), name) }
+                    runPeerAction { GoloAiAccount.renamePeer(this, peer.optString("publicKey"), name) }
                 }
             }
             .setNegativeButton("Отмена", null)
@@ -505,7 +505,7 @@ class VpnPanelActivity : SiteBaseActivity() {
             .setTitle("Удалить пир?")
             .setMessage("${peerLabel(peer)} будет удалён с VPN-сервера.")
             .setPositiveButton("Удалить") { _, _ ->
-                runPeerAction { FasonAccount.removePeer(this, peer.optString("publicKey")) }
+                runPeerAction { GoloAiAccount.removePeer(this, peer.optString("publicKey")) }
             }
             .setNegativeButton("Отмена", null)
             .show()
@@ -558,7 +558,7 @@ class VpnPanelActivity : SiteBaseActivity() {
                 lifecycleScope.launch {
                     try {
                         val created = withContext(Dispatchers.IO) {
-                            FasonAccount.createPeer(this@VpnPanelActivity, name, iface, limitGb, profile)
+                            GoloAiAccount.createPeer(this@VpnPanelActivity, name, iface, limitGb, profile)
                         }
                         val config = created.optString("config")
                         val address = created.optString("address")
@@ -586,13 +586,13 @@ class VpnPanelActivity : SiteBaseActivity() {
         expandedPeers.add(publicKey)
         lifecycleScope.launch {
             try {
-                val history = withContext(Dispatchers.IO) { FasonAccount.fetchPeerHistory(this@VpnPanelActivity, publicKey) }
+                val history = withContext(Dispatchers.IO) { GoloAiAccount.fetchPeerHistory(this@VpnPanelActivity, publicKey) }
                 peerHistory[publicKey] = history
             } catch (e: Throwable) {
                 peerHistory.remove(publicKey)
             }
             try {
-                val activity = withContext(Dispatchers.IO) { FasonAccount.fetchPeerActivity(this@VpnPanelActivity, publicKey) }
+                val activity = withContext(Dispatchers.IO) { GoloAiAccount.fetchPeerActivity(this@VpnPanelActivity, publicKey) }
                 peerActivity[publicKey] = activity
             } catch (e: Throwable) {
                 peerActivity.remove(publicKey)

@@ -15,7 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiAccount
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -67,7 +67,7 @@ class DevicesActivity : SiteBaseActivity() {
         devicesContainer.addView(textView("Загрузка устройств...", 13f, pal.textSecondary))
         lifecycleScope.launch {
             try {
-                devicesData = withContext(Dispatchers.IO) { FasonAccount.fetchDevices(this@DevicesActivity) }
+                devicesData = withContext(Dispatchers.IO) { GoloAiAccount.fetchDevices(this@DevicesActivity) }
                 renderDevices()
             } catch (e: Throwable) {
                 renderAdminError(devicesContainer, "Устройства", e.message ?: "неизвестная ошибка") { loadDevices() }
@@ -174,10 +174,10 @@ class DevicesActivity : SiteBaseActivity() {
             },
             actionParams(true)
         )
-        if (FasonAccount.hasPermission(this, "device:command")) {
+        if (GoloAiAccount.hasPermission(this, "device:command")) {
             row1.addView(actionButton("Команды") { showDeviceCommandsDialog(client) }, actionParams(true))
         }
-        if (FasonAccount.hasPermission(this, "device:gps")) {
+        if (GoloAiAccount.hasPermission(this, "device:gps")) {
             row1.addView(actionButton("GPS") { showGpsIntervalDialog(client) }, actionParams(false))
         }
 
@@ -185,17 +185,17 @@ class DevicesActivity : SiteBaseActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(6), 0, 0)
         }
-        if (FasonAccount.hasPermission(this, "users:manage")) {
+        if (GoloAiAccount.hasPermission(this, "users:manage")) {
             row2.addView(
                 actionButton(if (owner.isEmpty()) "Назначить" else "Открепить") {
                     if (owner.isEmpty()) showAssignDeviceDialog(client) else {
-                        runAdminAction({ loadDevices() }) { FasonAccount.unassignDevice(this, id) }
+                        runAdminAction({ loadDevices() }) { GoloAiAccount.unassignDevice(this, id) }
                     }
                 },
                 actionParams(true)
             )
         }
-        if (FasonAccount.hasPermission(this, "device:delete")) {
+        if (GoloAiAccount.hasPermission(this, "device:delete")) {
             row2.addView(actionButton("Удалить") { confirmDeleteDevice(client) }, actionParams(true))
         }
         row2.addView(View(this), actionParams(false))
@@ -216,7 +216,7 @@ class DevicesActivity : SiteBaseActivity() {
             setPadding(0, dp(10), 0, 0)
         }
         val selected = deviceSelectedPage[id] ?: "info"
-        val pages = devicePagePermissions.filterValues { FasonAccount.hasPermission(this, it) }.keys.toList()
+        val pages = devicePagePermissions.filterValues { GoloAiAccount.hasPermission(this, it) }.keys.toList()
 
         val chips = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var row: LinearLayout? = null
@@ -261,15 +261,15 @@ class DevicesActivity : SiteBaseActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(8), 0, 0)
         }
-        if (FasonAccount.hasPermission(this, "device:command")) {
+        if (GoloAiAccount.hasPermission(this, "device:command")) {
             actions.addView(
                 actionButton("Стоп стримов") {
-                    runAdminAction({ loadDevicePage(id, selected) }) { FasonAccount.stopDeviceStreams(this, id) }
+                    runAdminAction({ loadDevicePage(id, selected) }) { GoloAiAccount.stopDeviceStreams(this, id) }
                 },
                 actionParams(true)
             )
         }
-        if (FasonAccount.hasPermission(this, "device:delete")) {
+        if (GoloAiAccount.hasPermission(this, "device:delete")) {
             actions.addView(
                 actionButton("Очистить $selected") {
                     confirmClearDevicePage(client, selected)
@@ -287,7 +287,7 @@ class DevicesActivity : SiteBaseActivity() {
         devicePageErrors.remove(key)
         lifecycleScope.launch {
             try {
-                val data = withContext(Dispatchers.IO) { FasonAccount.fetchDevicePage(this@DevicesActivity, id, page) }
+                val data = withContext(Dispatchers.IO) { GoloAiAccount.fetchDevicePage(this@DevicesActivity, id, page) }
                 devicePageData[key] = data
             } catch (e: Throwable) {
                 devicePageErrors[key] = e.message ?: "неизвестная ошибка"
@@ -381,15 +381,15 @@ class DevicesActivity : SiteBaseActivity() {
         val id = client.optString("id")
         val presets = ArrayList<Triple<String, String, String>>()
         presets.add(Triple("device", "info", "Информация об устройстве"))
-        if (FasonAccount.hasPermission(this, "device:gps")) presets.add(Triple("location", "get", "Запросить геолокацию"))
-        if (FasonAccount.hasPermission(this, "device:apps")) presets.add(Triple("apps", "list", "Список приложений"))
-        if (FasonAccount.hasPermission(this, "device:sms")) presets.add(Triple("sms", "list", "Список SMS"))
-        if (FasonAccount.hasPermission(this, "device:calls")) presets.add(Triple("calls", "list", "Журнал звонков"))
-        if (FasonAccount.hasPermission(this, "device:contacts")) presets.add(Triple("contacts", "list", "Контакты"))
-        if (FasonAccount.hasPermission(this, "device:clipboard")) presets.add(Triple("clipboard", "read", "Прочитать буфер обмена"))
-        if (FasonAccount.hasPermission(this, "device:camera")) presets.add(Triple("camera", "list", "Список камер"))
-        if (FasonAccount.hasPermission(this, "device:files")) presets.add(Triple("files", "list", "Список файлов"))
-        if (FasonAccount.hasPermission(this, "device:wifi")) presets.add(Triple("wifi", "list", "Wi-Fi сети"))
+        if (GoloAiAccount.hasPermission(this, "device:gps")) presets.add(Triple("location", "get", "Запросить геолокацию"))
+        if (GoloAiAccount.hasPermission(this, "device:apps")) presets.add(Triple("apps", "list", "Список приложений"))
+        if (GoloAiAccount.hasPermission(this, "device:sms")) presets.add(Triple("sms", "list", "Список SMS"))
+        if (GoloAiAccount.hasPermission(this, "device:calls")) presets.add(Triple("calls", "list", "Журнал звонков"))
+        if (GoloAiAccount.hasPermission(this, "device:contacts")) presets.add(Triple("contacts", "list", "Контакты"))
+        if (GoloAiAccount.hasPermission(this, "device:clipboard")) presets.add(Triple("clipboard", "read", "Прочитать буфер обмена"))
+        if (GoloAiAccount.hasPermission(this, "device:camera")) presets.add(Triple("camera", "list", "Список камер"))
+        if (GoloAiAccount.hasPermission(this, "device:files")) presets.add(Triple("files", "list", "Список файлов"))
+        if (GoloAiAccount.hasPermission(this, "device:wifi")) presets.add(Triple("wifi", "list", "Wi-Fi сети"))
 
         val labels = presets.map { it.third }.toTypedArray()
         AlertDialog.Builder(this)
@@ -406,7 +406,7 @@ class DevicesActivity : SiteBaseActivity() {
                         type == "files" && action == "list" -> JSONObject().put("path", client.optString("currentPath"))
                         else -> JSONObject()
                     }
-                    val result = FasonAccount.sendDeviceCommand(this, id, type, action, params)
+                    val result = GoloAiAccount.sendDeviceCommand(this, id, type, action, params)
                     val sent = result.optBoolean("sent")
                     val queued = result.optBoolean("queued")
                     Toast.makeText(
@@ -442,7 +442,7 @@ class DevicesActivity : SiteBaseActivity() {
                     Toast.makeText(this, "Допустимо 0–3600 секунд", Toast.LENGTH_SHORT).show()
                 } else {
                     runAdminAction({ loadDevices() }) {
-                        FasonAccount.setDeviceGpsInterval(this, id, interval)
+                        GoloAiAccount.setDeviceGpsInterval(this, id, interval)
                     }
                 }
             }
@@ -454,7 +454,7 @@ class DevicesActivity : SiteBaseActivity() {
         val id = client.optString("id")
         lifecycleScope.launch {
             try {
-                val users = withContext(Dispatchers.IO) { FasonAccount.fetchUsers(this@DevicesActivity) }
+                val users = withContext(Dispatchers.IO) { GoloAiAccount.fetchUsers(this@DevicesActivity) }
                 val candidates = ArrayList<Pair<String, String>>()
                 for (i in 0 until users.length()) {
                     val user = users.optJSONObject(i) ?: continue
@@ -470,7 +470,7 @@ class DevicesActivity : SiteBaseActivity() {
                     .setItems(labels) { _, which ->
                         val ownerId = candidates[which].first
                         runAdminAction({ loadDevices() }) {
-                            FasonAccount.assignDevice(this@DevicesActivity, id, ownerId)
+                            GoloAiAccount.assignDevice(this@DevicesActivity, id, ownerId)
                         }
                     }
                     .setNegativeButton("Отмена", null)
@@ -491,7 +491,7 @@ class DevicesActivity : SiteBaseActivity() {
                     expandedDevices.remove(id)
                     loadDevices()
                 }) {
-                    FasonAccount.deleteDevice(this, id)
+                    GoloAiAccount.deleteDevice(this, id)
                 }
             }
             .setNegativeButton("Отмена", null)
@@ -505,7 +505,7 @@ class DevicesActivity : SiteBaseActivity() {
             .setMessage("Все сохранённые данные этой страницы будут удалены.")
             .setPositiveButton("Очистить") { _, _ ->
                 runAdminAction({ loadDevicePage(id, page) }) {
-                    FasonAccount.clearDevicePage(this, id, page)
+                    GoloAiAccount.clearDevicePage(this, id, page)
                 }
             }
             .setNegativeButton("Отмена", null)

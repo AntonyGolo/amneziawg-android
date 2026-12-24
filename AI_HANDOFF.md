@@ -10,8 +10,8 @@
 - Приложение: GOLOAi Android, fork AmneziaWG Android
 - Основной backend: `http://157.22.205.217:32766`
 - Основной production URL backend: `https://gup.goloai.ru` (nginx reverse proxy на сервере → `127.0.0.1:32766`)
-- `DEFAULT_SERVER` в `FasonAccount.kt` указывает на `https://gup.goloai.ru`; `getServerUrl()` всегда возвращает его, поле URL в экране аккаунта скрыто (заголовок — «Аккаунт GOLOAi / VPN»)
-- Production VPN panel работает за FasonRat proxy на `/vpn`
+- `DEFAULT_SERVER` в `GoloAiAccount.kt` указывает на `https://gup.goloai.ru`; `getServerUrl()` всегда возвращает его, поле URL в экране аккаунта скрыто (заголовок — «Аккаунт GOLOAi / VPN»)
+- Production VPN panel работает за прокси GOLOAi на `/vpn`
 
 ## Последнее состояние
 
@@ -47,7 +47,7 @@ git log -5 --oneline --decorate
 Файл:
 
 ```text
-ui/src/main/java/org/amnezia/awg/util/FasonAccount.kt
+ui/src/main/java/org/amnezia/awg/util/GoloAiAccount.kt
 ```
 
 Реализовано:
@@ -75,7 +75,7 @@ APK поддерживает также старый формат ответа, 
 
 ### 2FA
 
-`FasonAccount.login()` возвращает `LoginOutcome`:
+`GoloAiAccount.login()` возвращает `LoginOutcome`:
 
 - `LoginOutcome.Success(result)` — вход завершён, токен сохранён;
 - `LoginOutcome.TwoFactorRequired(challenge, username, methods)` — сервер вернул `twoFactorRequired: true`, `challenge`, `twoFactorMethods`.
@@ -83,7 +83,7 @@ APK поддерживает также старый формат ответа, 
 Подтверждение кода:
 
 ```kotlin
-FasonAccount.verifyTwoFactor(context, serverUrl, challenge, code, useBackupCode = false)
+GoloAiAccount.verifyTwoFactor(context, serverUrl, challenge, code, useBackupCode = false)
 ```
 
 Endpoints:

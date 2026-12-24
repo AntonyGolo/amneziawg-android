@@ -18,7 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiAccount
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -78,7 +78,7 @@ class BuilderActivity : SiteBaseActivity() {
 
         card.addView(sectionTitle("ПАРАМЕТРЫ СБОРКИ"))
         appNameField = field("Название приложения", InputType.TYPE_CLASS_TEXT)
-        appNameField.setText("Fason")
+        appNameField.setText("GOLOAi")
         serverUrlField = field("URL сервера (http:// или https://)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         homePageField = field("Домашняя страница", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         homePageField.setText("https://google.com")
@@ -131,7 +131,7 @@ class BuilderActivity : SiteBaseActivity() {
     private fun loadServerUrl() {
         lifecycleScope.launch {
             try {
-                val info = withContext(Dispatchers.IO) { FasonAccount.fetchBuilderServerUrl(this@BuilderActivity) }
+                val info = withContext(Dispatchers.IO) { GoloAiAccount.fetchBuilderServerUrl(this@BuilderActivity) }
                 val detected = info.optString("detected")
                 val lanIp = info.optString("lanIp")
                 val port = info.optInt("port")
@@ -180,7 +180,7 @@ class BuilderActivity : SiteBaseActivity() {
         progressBox.addView(textView("Запуск сборки...", 13f, pal.textSecondary))
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) { FasonAccount.startBuilderBuild(this@BuilderActivity, fields) }
+                withContext(Dispatchers.IO) { GoloAiAccount.startBuilderBuild(this@BuilderActivity, fields) }
                 pollStatus()
             } catch (e: Throwable) {
                 buildButton.isEnabled = true
@@ -194,7 +194,7 @@ class BuilderActivity : SiteBaseActivity() {
         pollJob = lifecycleScope.launch {
             while (isActive) {
                 val status = try {
-                    withContext(Dispatchers.IO) { FasonAccount.fetchBuilderStatus(this@BuilderActivity) }
+                    withContext(Dispatchers.IO) { GoloAiAccount.fetchBuilderStatus(this@BuilderActivity) }
                 } catch (e: Throwable) {
                     renderProgress(null, e.message ?: "Ошибка получения статуса")
                     buildButton.isEnabled = true
@@ -263,7 +263,7 @@ class BuilderActivity : SiteBaseActivity() {
         downloadButton.text = "Скачивание..."
         lifecycleScope.launch {
             try {
-                val bytes = withContext(Dispatchers.IO) { FasonAccount.downloadBuiltApk(this@BuilderActivity) }
+                val bytes = withContext(Dispatchers.IO) { GoloAiAccount.downloadBuiltApk(this@BuilderActivity) }
                 val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
                 val name = "GOLOAi-built-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.apk"
                 val file = File(dir, name)

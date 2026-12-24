@@ -35,8 +35,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.amnezia.awg.R
-import org.amnezia.awg.util.FasonAccount
-import org.amnezia.awg.util.FasonBilling
+import org.amnezia.awg.util.GoloAiAccount
+import org.amnezia.awg.util.GoloAiBilling
 
 class PlansActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
@@ -45,12 +45,12 @@ class PlansActivity : AppCompatActivity() {
     private var loggedIn = false
     private var animateIndex = 0
 
-    private var packages: List<FasonBilling.FeaturePackage> = emptyList()
-    private var grants: List<FasonBilling.FeatureGrant> = emptyList()
+    private var packages: List<GoloAiBilling.FeaturePackage> = emptyList()
+    private var grants: List<GoloAiBilling.FeatureGrant> = emptyList()
     private var usedIds: Set<Int> = emptySet()
-    private var entitlements: FasonBilling.Entitlements? = null
-    private var plan: FasonBilling.SubscriptionPlan? = null
-    private var checkoutInfo: FasonBilling.CheckoutInfo? = null
+    private var entitlements: GoloAiBilling.Entitlements? = null
+    private var plan: GoloAiBilling.SubscriptionPlan? = null
+    private var checkoutInfo: GoloAiBilling.CheckoutInfo? = null
 
     private var pendingScreenshot: ByteArray? = null
     private var pendingScreenshotName = "screenshot.jpg"
@@ -161,17 +161,17 @@ class PlansActivity : AppCompatActivity() {
     private fun load() {
         if (loading) return
         loading = true
-        loggedIn = !FasonAccount.getToken(this).isNullOrEmpty()
+        loggedIn = !GoloAiAccount.getToken(this).isNullOrEmpty()
         lifecycleScope.launch {
             try {
                 val data = withContext(Dispatchers.IO) {
-                    val pkgs = FasonBilling.getPackages(this@PlansActivity)
+                    val pkgs = GoloAiBilling.getPackages(this@PlansActivity)
                     if (loggedIn) {
-                        val my = FasonBilling.getMyPackages(this@PlansActivity)
-                        val used = FasonBilling.getUsedPackageIds(this@PlansActivity)
-                        val ent = FasonBilling.getEntitlements(this@PlansActivity)
-                        val p = FasonBilling.getPlan(this@PlansActivity)
-                        val ci = FasonBilling.getCheckoutInfo(this@PlansActivity)
+                        val my = GoloAiBilling.getMyPackages(this@PlansActivity)
+                        val used = GoloAiBilling.getUsedPackageIds(this@PlansActivity)
+                        val ent = GoloAiBilling.getEntitlements(this@PlansActivity)
+                        val p = GoloAiBilling.getPlan(this@PlansActivity)
+                        val ci = GoloAiBilling.getCheckoutInfo(this@PlansActivity)
                         Loaded(pkgs, my, used, ent, p, ci)
                     } else {
                         Loaded(pkgs, emptyList(), emptySet(), null, null, null)
@@ -193,12 +193,12 @@ class PlansActivity : AppCompatActivity() {
     }
 
     private data class Loaded(
-        val packages: List<FasonBilling.FeaturePackage>,
-        val grants: List<FasonBilling.FeatureGrant>,
+        val packages: List<GoloAiBilling.FeaturePackage>,
+        val grants: List<GoloAiBilling.FeatureGrant>,
         val usedIds: Set<Int>,
-        val entitlements: FasonBilling.Entitlements?,
-        val plan: FasonBilling.SubscriptionPlan?,
-        val checkoutInfo: FasonBilling.CheckoutInfo?
+        val entitlements: GoloAiBilling.Entitlements?,
+        val plan: GoloAiBilling.SubscriptionPlan?,
+        val checkoutInfo: GoloAiBilling.CheckoutInfo?
     )
 
     // ---- rendering ----
@@ -366,7 +366,7 @@ class PlansActivity : AppCompatActivity() {
         }
     }
 
-    private fun packageCard(pkg: FasonBilling.FeaturePackage): View {
+    private fun packageCard(pkg: GoloAiBilling.FeaturePackage): View {
         val card = cardLayout()
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -481,10 +481,10 @@ class PlansActivity : AppCompatActivity() {
 
     // ---- actions ----
 
-    private fun claimPackage(pkg: FasonBilling.FeaturePackage) {
+    private fun claimPackage(pkg: GoloAiBilling.FeaturePackage) {
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) { FasonBilling.claimPackage(this@PlansActivity, pkg.id) }
+                withContext(Dispatchers.IO) { GoloAiBilling.claimPackage(this@PlansActivity, pkg.id) }
                 Toast.makeText(this@PlansActivity, "Пакет «${pkg.name}» активирован", Toast.LENGTH_LONG).show()
                 load()
             } catch (e: Throwable) {
@@ -500,7 +500,7 @@ class PlansActivity : AppCompatActivity() {
             .setPositiveButton("Отменить подписку") { _, _ ->
                 lifecycleScope.launch {
                     try {
-                        withContext(Dispatchers.IO) { FasonBilling.cancelSubscription(this@PlansActivity) }
+                        withContext(Dispatchers.IO) { GoloAiBilling.cancelSubscription(this@PlansActivity) }
                         load()
                     } catch (e: Throwable) {
                         toastError(e)
@@ -511,7 +511,7 @@ class PlansActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun openPurchaseDialog(pkg: FasonBilling.FeaturePackage) {
+    private fun openPurchaseDialog(pkg: GoloAiBilling.FeaturePackage) {
         pendingScreenshot = null
         screenshotLabel = null
         val info = checkoutInfo
@@ -546,7 +546,7 @@ class PlansActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     try {
                         val checkout = withContext(Dispatchers.IO) {
-                            FasonBilling.yoomoneyCheckout(this@PlansActivity, pkg.id)
+                            GoloAiBilling.yoomoneyCheckout(this@PlansActivity, pkg.id)
                         }
                         dialog.dismiss()
                         openExternalUrl(checkout.redirectUrl)
@@ -562,7 +562,7 @@ class PlansActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     try {
                         val checkout = withContext(Dispatchers.IO) {
-                            FasonBilling.cryptoCheckout(this@PlansActivity, pkg.id)
+                            GoloAiBilling.cryptoCheckout(this@PlansActivity, pkg.id)
                         }
                         dialog.dismiss()
                         showCryptoDialog(checkout)
@@ -637,7 +637,7 @@ class PlansActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     try {
                         withContext(Dispatchers.IO) {
-                            FasonBilling.subscribeManual(
+                            GoloAiBilling.subscribeManual(
                                 this@PlansActivity,
                                 method.id,
                                 txid,
@@ -665,7 +665,7 @@ class PlansActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    private fun showCryptoDialog(checkout: FasonBilling.CryptoCheckout) {
+    private fun showCryptoDialog(checkout: GoloAiBilling.CryptoCheckout) {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(8))

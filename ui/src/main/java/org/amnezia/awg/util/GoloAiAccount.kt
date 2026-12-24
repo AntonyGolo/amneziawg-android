@@ -12,9 +12,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-object FasonAccount {
-    private const val PREFS = "fason_account"
-    private const val SECURE_PREFS = "fason_account_secure"
+object GoloAiAccount {
+    private const val PREFS = "goloai_account"
+    private const val SECURE_PREFS = "goloai_account_secure"
+    private const val LEGACY_PREFS = "fason_account"
+    private const val LEGACY_SECURE_PREFS = "fason_account_secure"
     private const val KEY_SERVER = "server_url"
     private const val KEY_TOKEN = "token"
     private const val KEY_USERNAME = "username"
@@ -43,21 +45,48 @@ object FasonAccount {
         } catch (e: Throwable) {
             legacy
         }
-        if (secure !== legacy && legacy.all.isNotEmpty()) {
-            val editor = secure.edit()
-            legacy.all.forEach { (key, value) ->
-                when (value) {
-                    is String -> editor.putString(key, value)
-                    is Boolean -> editor.putBoolean(key, value)
-                    is Int -> editor.putInt(key, value)
-                    is Long -> editor.putLong(key, value)
-                }
+        if (secure !== legacy) {
+            if (secure.all.isEmpty()) {
+                migrateFrom(app, secure, LEGACY_SECURE_PREFS, encrypted = true)
+                migrateFrom(app, secure, LEGACY_PREFS, encrypted = false)
             }
-            editor.apply()
-            legacy.edit().clear().apply()
+            migrateFrom(app, secure, PREFS, encrypted = false)
         }
         cachedPrefs = secure
         return secure
+    }
+
+    private fun migrateFrom(app: Context, target: SharedPreferences, name: String, encrypted: Boolean) {
+        val source = try {
+            if (encrypted) {
+                val masterKey = MasterKey.Builder(app)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build()
+                EncryptedSharedPreferences.create(
+                    app,
+                    name,
+                    masterKey,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                )
+            } else {
+                app.getSharedPreferences(name, Context.MODE_PRIVATE)
+            }
+        } catch (e: Throwable) {
+            return
+        }
+        if (source.all.isEmpty()) return
+        val editor = target.edit()
+        source.all.forEach { (key, value) ->
+            when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+            }
+        }
+        editor.apply()
+        source.edit().clear().apply()
     }
 
     fun getServerUrl(context: Context): String = DEFAULT_SERVER

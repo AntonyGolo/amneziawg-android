@@ -21,7 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiAccount
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -49,8 +49,8 @@ class UsersActivity : SiteBaseActivity() {
         lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val users = FasonAccount.fetchUsers(this@UsersActivity)
-                    val schema = runCatching { FasonAccount.fetchPermissionsSchema(this@UsersActivity) }.getOrNull()
+                    val users = GoloAiAccount.fetchUsers(this@UsersActivity)
+                    val schema = runCatching { GoloAiAccount.fetchPermissionsSchema(this@UsersActivity) }.getOrNull()
                     users to schema
                 }
                 usersData = result.first
@@ -145,7 +145,7 @@ class UsersActivity : SiteBaseActivity() {
         row1.addView(
             actionButton(if (role == "admin") "Сделать user" else "Сделать админом") {
                 runAdminAction({ loadUsers() }) {
-                    FasonAccount.updateUser(this, id, JSONObject().put("role", if (role == "admin") "user" else "admin"))
+                    GoloAiAccount.updateUser(this, id, JSONObject().put("role", if (role == "admin") "user" else "admin"))
                 }
             },
             actionParams(true)
@@ -216,7 +216,7 @@ class UsersActivity : SiteBaseActivity() {
             .setPositiveButton("Сохранить") { _, _ ->
                 val selected = checks.filterValues { it.isChecked }.keys.toList()
                 runAdminAction({ loadUsers() }) {
-                    FasonAccount.updateUserPermissions(this, user.optString("id"), selected)
+                    GoloAiAccount.updateUserPermissions(this, user.optString("id"), selected)
                 }
             }
             .setNegativeButton("Отмена", null)
@@ -241,7 +241,7 @@ class UsersActivity : SiteBaseActivity() {
                     Toast.makeText(this, "Пароль должен быть не короче 8 символов", Toast.LENGTH_LONG).show()
                 } else {
                     runAdminAction({ loadUsers() }) {
-                        FasonAccount.resetUserPassword(this, user.optString("id"), password)
+                        GoloAiAccount.resetUserPassword(this, user.optString("id"), password)
                     }
                     Toast.makeText(this, "Пароль обновлён", Toast.LENGTH_SHORT).show()
                 }
@@ -254,7 +254,7 @@ class UsersActivity : SiteBaseActivity() {
         val id = user.optString("id")
         lifecycleScope.launch {
             try {
-                val secret = withContext(Dispatchers.IO) { FasonAccount.getUserSecret(this@UsersActivity, id) }
+                val secret = withContext(Dispatchers.IO) { GoloAiAccount.getUserSecret(this@UsersActivity, id) }
                 showSecretDialog(user, id, secret)
             } catch (e: Throwable) {
                 Toast.makeText(this@UsersActivity, e.message ?: "Ошибка", Toast.LENGTH_LONG).show()
@@ -279,7 +279,7 @@ class UsersActivity : SiteBaseActivity() {
             .setNeutralButton("Перегенерировать") { _, _ ->
                 lifecycleScope.launch {
                     try {
-                        val fresh = withContext(Dispatchers.IO) { FasonAccount.regenerateUserSecret(this@UsersActivity, id) }
+                        val fresh = withContext(Dispatchers.IO) { GoloAiAccount.regenerateUserSecret(this@UsersActivity, id) }
                         showSecretDialog(user, id, fresh)
                     } catch (e: Throwable) {
                         Toast.makeText(this@UsersActivity, e.message ?: "Ошибка", Toast.LENGTH_LONG).show()
@@ -341,7 +341,7 @@ class UsersActivity : SiteBaseActivity() {
                     Toast.makeText(this, "Проверьте поля: логин ≥ 3, email, пароль ≥ 8", Toast.LENGTH_LONG).show()
                 } else {
                     runAdminAction({ loadUsers() }) {
-                        FasonAccount.createUser(this, username, email, password, role, null, days)
+                        GoloAiAccount.createUser(this, username, email, password, role, null, days)
                     }
                 }
             }
@@ -355,7 +355,7 @@ class UsersActivity : SiteBaseActivity() {
             .setMessage("${user.optString("username")} и все его данные будут удалены.")
             .setPositiveButton("Удалить") { _, _ ->
                 runAdminAction({ loadUsers() }) {
-                    FasonAccount.deleteUser(this, user.optString("id"))
+                    GoloAiAccount.deleteUser(this, user.optString("id"))
                 }
             }
             .setNegativeButton("Отмена", null)

@@ -14,7 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiAccount
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -42,7 +42,7 @@ class PaymentsActivity : SiteBaseActivity() {
         lifecycleScope.launch {
             try {
                 paymentsData = withContext(Dispatchers.IO) {
-                    FasonAccount.fetchPaymentRequests(this@PaymentsActivity, paymentsStatus, null)
+                    GoloAiAccount.fetchPaymentRequests(this@PaymentsActivity, paymentsStatus, null)
                 }
                 renderPayments()
             } catch (e: Throwable) {
@@ -190,7 +190,7 @@ class PaymentsActivity : SiteBaseActivity() {
             .setPositiveButton("Одобрить") { _, _ ->
                 val note = input.text.toString().trim()
                 runAdminAction({ loadPayments() }) {
-                    FasonAccount.approvePaymentRequest(this, request.optLong("id"), note.ifEmpty { null })
+                    GoloAiAccount.approvePaymentRequest(this, request.optLong("id"), note.ifEmpty { null })
                 }
             }
             .setNegativeButton("Отмена", null)
@@ -215,7 +215,7 @@ class PaymentsActivity : SiteBaseActivity() {
                     Toast.makeText(this, "Укажите причину отказа", Toast.LENGTH_SHORT).show()
                 } else {
                     runAdminAction({ loadPayments() }) {
-                        FasonAccount.rejectPaymentRequest(this, request.optLong("id"), reason)
+                        GoloAiAccount.rejectPaymentRequest(this, request.optLong("id"), reason)
                     }
                 }
             }

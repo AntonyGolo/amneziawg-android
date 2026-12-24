@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.amnezia.awg.Application
 import org.amnezia.awg.config.Config
-import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiAccount
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
 
@@ -45,7 +45,7 @@ class AccountActivity : SiteBaseActivity() {
         setContentView(createContentView())
         title = "Аккаунт GOLOAi"
 
-        val savedUser = FasonAccount.getUsername(this)
+        val savedUser = GoloAiAccount.getUsername(this)
         if (!savedUser.isNullOrEmpty()) usernameField.setText(savedUser)
 
         if (hasSavedSession()) {
@@ -64,7 +64,7 @@ class AccountActivity : SiteBaseActivity() {
             startActivity(Intent(this, PlansActivity::class.java))
         }
         findViewById<Button>(VIEW_LOGOUT).setOnClickListener {
-            FasonAccount.clearToken(this)
+            GoloAiAccount.clearToken(this)
             passwordField.setText("")
             showLoginForm(true)
             refreshStatus("Вы вышли из аккаунта")
@@ -78,7 +78,7 @@ class AccountActivity : SiteBaseActivity() {
         return result
     }
 
-    private fun hasSavedSession(): Boolean = !FasonAccount.getToken(this).isNullOrEmpty()
+    private fun hasSavedSession(): Boolean = !GoloAiAccount.getToken(this).isNullOrEmpty()
 
     private fun showLoginForm(visible: Boolean) {
         val visibility = if (visible) View.VISIBLE else View.GONE
@@ -93,17 +93,17 @@ class AccountActivity : SiteBaseActivity() {
     private fun renderSections() {
         sectionsContainer.removeAllViews()
         val entries = ArrayList<Pair<String, Class<*>>>()
-        if (FasonAccount.hasPermission(this, "dashboard:view")) entries.add("Dashboard" to DashboardActivity::class.java)
-        if (FasonAccount.hasPermission(this, "device:view")) entries.add("Devices" to DevicesActivity::class.java)
-        if (FasonAccount.hasPermission(this, "users:manage")) entries.add("Users" to UsersActivity::class.java)
-        if (FasonAccount.hasPermission(this, "builder:access")) entries.add("Builder" to BuilderActivity::class.java)
-        if (FasonAccount.hasPermission(this, "settings:view")) entries.add("Settings" to SiteSettingsActivity::class.java)
-        if (FasonAccount.hasPermission(this, "logs:view")) entries.add("Logs" to LogsActivity::class.java)
-        if (FasonAccount.hasPermission(this, "vpn:access") || FasonAccount.hasPermission(this, "vpn:keys")) {
+        if (GoloAiAccount.hasPermission(this, "dashboard:view")) entries.add("Dashboard" to DashboardActivity::class.java)
+        if (GoloAiAccount.hasPermission(this, "device:view")) entries.add("Devices" to DevicesActivity::class.java)
+        if (GoloAiAccount.hasPermission(this, "users:manage")) entries.add("Users" to UsersActivity::class.java)
+        if (GoloAiAccount.hasPermission(this, "builder:access")) entries.add("Builder" to BuilderActivity::class.java)
+        if (GoloAiAccount.hasPermission(this, "settings:view")) entries.add("Settings" to SiteSettingsActivity::class.java)
+        if (GoloAiAccount.hasPermission(this, "logs:view")) entries.add("Logs" to LogsActivity::class.java)
+        if (GoloAiAccount.hasPermission(this, "vpn:access") || GoloAiAccount.hasPermission(this, "vpn:keys")) {
             entries.add("VPN Panel" to VpnPanelActivity::class.java)
         }
-        if (FasonAccount.hasPermission(this, "vms:access")) entries.add("Видеонаблюдение" to VmsActivity::class.java)
-        if (FasonAccount.hasPermission(this, "payments:manage")) entries.add("Payments" to PaymentsActivity::class.java)
+        if (GoloAiAccount.hasPermission(this, "vms:access")) entries.add("Видеонаблюдение" to VmsActivity::class.java)
+        if (GoloAiAccount.hasPermission(this, "payments:manage")) entries.add("Payments" to PaymentsActivity::class.java)
 
         if (entries.isEmpty()) {
             sectionsContainer.addView(textView("Дополнительные разделы недоступны для вашей роли.", 12f, pal.textSecondary))
@@ -121,12 +121,12 @@ class AccountActivity : SiteBaseActivity() {
     private fun validateSavedSession() {
         lifecycleScope.launch {
             try {
-                val valid = withContext(Dispatchers.IO) { FasonAccount.isSessionValid(this@AccountActivity) }
+                val valid = withContext(Dispatchers.IO) { GoloAiAccount.isSessionValid(this@AccountActivity) }
                 if (valid) {
                     refreshStatus("Нажмите «Получить VPN-ключ и импортировать», чтобы загрузить ключ.")
                     showLoginForm(false)
                 } else {
-                    FasonAccount.clearToken(this@AccountActivity)
+                    GoloAiAccount.clearToken(this@AccountActivity)
                     showLoginForm(true)
                     refreshStatus("Сессия истекла, войдите снова")
                 }
@@ -137,8 +137,8 @@ class AccountActivity : SiteBaseActivity() {
     }
 
     private fun refreshStatus(extra: String? = null) {
-        val user = FasonAccount.getUsername(this)
-        val token = FasonAccount.getToken(this)
+        val user = GoloAiAccount.getUsername(this)
+        val token = GoloAiAccount.getToken(this)
         val logged = !token.isNullOrEmpty() && !user.isNullOrEmpty()
         val base = if (logged) {
             "Вход выполнен: $user"
@@ -151,7 +151,7 @@ class AccountActivity : SiteBaseActivity() {
         statusBadge.background = pill(if (logged) pal.enabledBg else pal.disabledBg)
     }
 
-    private fun serverUrl(): String = FasonAccount.getServerUrl(this).trim().trimEnd('/')
+    private fun serverUrl(): String = GoloAiAccount.getServerUrl(this).trim().trimEnd('/')
 
     private fun setBusy(busy: Boolean) {
         loginButton.isEnabled = !busy
@@ -165,7 +165,7 @@ class AccountActivity : SiteBaseActivity() {
     }
 
     private fun completeLogin(username: String, serverUrl: String) {
-        FasonAccount.save(this, serverUrl, FasonAccount.getToken(this), username)
+        GoloAiAccount.save(this, serverUrl, GoloAiAccount.getToken(this), username)
         showTwoFactor(false)
         showLoginForm(false)
         pendingChallenge = null
@@ -187,11 +187,11 @@ class AccountActivity : SiteBaseActivity() {
         lifecycleScope.launch {
             try {
                 val outcome = withContext(Dispatchers.IO) {
-                    FasonAccount.login(this@AccountActivity, server, username, password)
+                    GoloAiAccount.login(this@AccountActivity, server, username, password)
                 }
                 when (outcome) {
-                    is FasonAccount.LoginOutcome.Success -> completeLogin(outcome.result.username, server)
-                    is FasonAccount.LoginOutcome.TwoFactorRequired -> {
+                    is GoloAiAccount.LoginOutcome.Success -> completeLogin(outcome.result.username, server)
+                    is GoloAiAccount.LoginOutcome.TwoFactorRequired -> {
                         pendingChallenge = outcome.challenge
                         showTwoFactor(true)
                         statusText.text = "Требуется двухфакторная аутентификация. " +
@@ -224,7 +224,7 @@ class AccountActivity : SiteBaseActivity() {
         lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    FasonAccount.verifyTwoFactor(
+                    GoloAiAccount.verifyTwoFactor(
                         this@AccountActivity,
                         server,
                         challenge,
@@ -246,7 +246,7 @@ class AccountActivity : SiteBaseActivity() {
         statusText.text = "Получаем VPN-ключ по подписке..."
         lifecycleScope.launch {
             try {
-                val key = withContext(Dispatchers.IO) { FasonAccount.fetchVpnKey(this@AccountActivity) }
+                val key = withContext(Dispatchers.IO) { GoloAiAccount.fetchVpnKey(this@AccountActivity) }
                 val tunnelName = sanitizeName(key.name.ifEmpty { "GOLOAiVPN" })
                 val tunnel = withContext(Dispatchers.IO) {
                     val config = Config.parse(ByteArrayInputStream(key.config.toByteArray(StandardCharsets.UTF_8)))

@@ -9,7 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiAccount
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -35,7 +35,7 @@ class DashboardActivity : SiteBaseActivity() {
         dashboardContainer.addView(textView("Загрузка Dashboard...", 13f, pal.textSecondary))
         lifecycleScope.launch {
             try {
-                val data = withContext(Dispatchers.IO) { FasonAccount.fetchDashboard(this@DashboardActivity) }
+                val data = withContext(Dispatchers.IO) { GoloAiAccount.fetchDashboard(this@DashboardActivity) }
                 renderDashboard(data)
             } catch (e: Throwable) {
                 renderDashboardError(e.message ?: "неизвестная ошибка")

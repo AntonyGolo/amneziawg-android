@@ -11,7 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiAccount
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -62,10 +62,10 @@ class VmsActivity : SiteBaseActivity() {
         storageContainer.removeAllViews()
 
         lifecycleScope.launch {
-            val cameras = runCatching { withContext(Dispatchers.IO) { FasonAccount.fetchVmsCameras(this@VmsActivity) } }
-            val events = runCatching { withContext(Dispatchers.IO) { FasonAccount.fetchVmsEvents(this@VmsActivity, 50) } }
-            val recordings = runCatching { withContext(Dispatchers.IO) { FasonAccount.fetchVmsRecordings(this@VmsActivity, null, 20) } }
-            val storage = runCatching { withContext(Dispatchers.IO) { FasonAccount.fetchVmsStorageStats(this@VmsActivity) } }
+            val cameras = runCatching { withContext(Dispatchers.IO) { GoloAiAccount.fetchVmsCameras(this@VmsActivity) } }
+            val events = runCatching { withContext(Dispatchers.IO) { GoloAiAccount.fetchVmsEvents(this@VmsActivity, 50) } }
+            val recordings = runCatching { withContext(Dispatchers.IO) { GoloAiAccount.fetchVmsRecordings(this@VmsActivity, null, 20) } }
+            val storage = runCatching { withContext(Dispatchers.IO) { GoloAiAccount.fetchVmsStorageStats(this@VmsActivity) } }
 
             renderCameras(cameras)
             renderEvents(events)
@@ -145,7 +145,7 @@ class VmsActivity : SiteBaseActivity() {
             actionButton("Проверить") {
                 lifecycleScope.launch {
                     try {
-                        val probe = withContext(Dispatchers.IO) { FasonAccount.testVmsCamera(this@VmsActivity, id) }
+                        val probe = withContext(Dispatchers.IO) { GoloAiAccount.testVmsCamera(this@VmsActivity, id) }
                         val ok = probe.optBoolean("ok")
                         val error = probe.optString("error")
                         Toast.makeText(
@@ -166,7 +166,7 @@ class VmsActivity : SiteBaseActivity() {
                     .setTitle("Удалить камеру?")
                     .setMessage("${camera.optString("name").ifEmpty { id }} будет удалена.")
                     .setPositiveButton("Удалить") { _, _ ->
-                        runAdminAction({ loadVms() }) { FasonAccount.deleteVmsCamera(this, id) }
+                        runAdminAction({ loadVms() }) { GoloAiAccount.deleteVmsCamera(this, id) }
                     }
                     .setNegativeButton("Отмена", null)
                     .show()
@@ -321,7 +321,7 @@ class VmsActivity : SiteBaseActivity() {
             val testButton = secondaryButton(View.generateViewId(), "Проверить хранилище") {
                 lifecycleScope.launch {
                     try {
-                        val test = withContext(Dispatchers.IO) { FasonAccount.testVmsStorage(this@VmsActivity) }
+                        val test = withContext(Dispatchers.IO) { GoloAiAccount.testVmsStorage(this@VmsActivity) }
                         val ok = test.optBoolean("ok")
                         val backend = test.optString("backend")
                         val bot = test.optJSONObject("bot")

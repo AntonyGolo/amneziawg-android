@@ -26,7 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.amnezia.awg.R
-import org.amnezia.awg.util.FasonAccount
+import org.amnezia.awg.util.GoloAiAccount
 import org.amnezia.awg.util.GoloAiPalette
 import org.amnezia.awg.util.GoloAiTheme
 import org.json.JSONObject
@@ -49,24 +49,24 @@ abstract class SiteBaseActivity : AppCompatActivity() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
     }
 
-    protected fun hasSession(): Boolean = !FasonAccount.getToken(this).isNullOrEmpty()
+    protected fun hasSession(): Boolean = !GoloAiAccount.getToken(this).isNullOrEmpty()
 
     // ---- overflow menu ----
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         if (!hasSession()) return false
         menu.add(Menu.NONE, MENU_MAIN, 0, "Main")
-        if (FasonAccount.hasPermission(this, "dashboard:view")) menu.add(Menu.NONE, MENU_DASHBOARD, 1, "Dashboard")
-        if (FasonAccount.hasPermission(this, "device:view")) menu.add(Menu.NONE, MENU_DEVICES, 2, "Devices")
-        if (FasonAccount.hasPermission(this, "users:manage")) menu.add(Menu.NONE, MENU_USERS, 3, "Users")
-        if (FasonAccount.hasPermission(this, "builder:access")) menu.add(Menu.NONE, MENU_BUILDER, 4, "Builder")
-        if (FasonAccount.hasPermission(this, "settings:view")) menu.add(Menu.NONE, MENU_SETTINGS, 5, "Settings")
-        if (FasonAccount.hasPermission(this, "logs:view")) menu.add(Menu.NONE, MENU_LOGS, 6, "Logs")
-        if (FasonAccount.hasPermission(this, "vpn:access") || FasonAccount.hasPermission(this, "vpn:keys")) {
+        if (GoloAiAccount.hasPermission(this, "dashboard:view")) menu.add(Menu.NONE, MENU_DASHBOARD, 1, "Dashboard")
+        if (GoloAiAccount.hasPermission(this, "device:view")) menu.add(Menu.NONE, MENU_DEVICES, 2, "Devices")
+        if (GoloAiAccount.hasPermission(this, "users:manage")) menu.add(Menu.NONE, MENU_USERS, 3, "Users")
+        if (GoloAiAccount.hasPermission(this, "builder:access")) menu.add(Menu.NONE, MENU_BUILDER, 4, "Builder")
+        if (GoloAiAccount.hasPermission(this, "settings:view")) menu.add(Menu.NONE, MENU_SETTINGS, 5, "Settings")
+        if (GoloAiAccount.hasPermission(this, "logs:view")) menu.add(Menu.NONE, MENU_LOGS, 6, "Logs")
+        if (GoloAiAccount.hasPermission(this, "vpn:access") || GoloAiAccount.hasPermission(this, "vpn:keys")) {
             menu.add(Menu.NONE, MENU_VPN, 7, "VPN Panel")
         }
-        if (FasonAccount.hasPermission(this, "vms:access")) menu.add(Menu.NONE, MENU_VMS, 8, "Видеонаблюдение")
-        if (FasonAccount.hasPermission(this, "payments:manage")) menu.add(Menu.NONE, MENU_PAYMENTS, 9, "Payments")
+        if (GoloAiAccount.hasPermission(this, "vms:access")) menu.add(Menu.NONE, MENU_VMS, 8, "Видеонаблюдение")
+        if (GoloAiAccount.hasPermission(this, "payments:manage")) menu.add(Menu.NONE, MENU_PAYMENTS, 9, "Payments")
         return true
     }
 

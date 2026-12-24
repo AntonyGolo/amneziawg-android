@@ -11,7 +11,7 @@ import java.net.URL
  * Клиент пользовательского API GOLOAi: тарифные пакеты, функции по тарифу,
  * платёжные шлюзы и ручные заявки на оплату.
  */
-object FasonBilling {
+object GoloAiBilling {
     data class FeaturePackage(
         val id: Int,
         val name: String,
@@ -326,14 +326,14 @@ object FasonBilling {
         body: JSONObject? = null,
         auth: Boolean = true
     ): JSONObject {
-        val base = FasonAccount.getServerUrl(context).trim().trimEnd('/')
+        val base = GoloAiAccount.getServerUrl(context).trim().trimEnd('/')
         val conn = (URL("$base$path").openConnection() as HttpURLConnection)
         conn.requestMethod = method
         conn.connectTimeout = 15000
         conn.readTimeout = 25000
         conn.setRequestProperty("Accept", "application/json")
         if (auth) {
-            val token = FasonAccount.getToken(context)
+            val token = GoloAiAccount.getToken(context)
             if (!token.isNullOrEmpty()) conn.setRequestProperty("Authorization", "Bearer $token")
         }
         if (body != null) {
@@ -352,7 +352,7 @@ object FasonBilling {
         fileName: String,
         fileMime: String
     ): JSONObject {
-        val base = FasonAccount.getServerUrl(context).trim().trimEnd('/')
+        val base = GoloAiAccount.getServerUrl(context).trim().trimEnd('/')
         val boundary = "----GOLOAiBoundary${System.currentTimeMillis()}"
         val out = ByteArrayOutputStream()
         fun write(s: String) = out.write(s.toByteArray(Charsets.UTF_8))
@@ -378,7 +378,7 @@ object FasonBilling {
         conn.doOutput = true
         conn.setRequestProperty("Accept", "application/json")
         conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-        FasonAccount.getToken(context)?.takeIf { it.isNotEmpty() }?.let {
+        GoloAiAccount.getToken(context)?.takeIf { it.isNotEmpty() }?.let {
             conn.setRequestProperty("Authorization", "Bearer $it")
         }
         conn.outputStream.use { it.write(out.toByteArray()) }

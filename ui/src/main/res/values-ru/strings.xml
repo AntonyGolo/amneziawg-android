@@ -133,7 +133,7 @@
     <string name="tv_select_a_storage_drive">Выберите накопитель</string>
     <string name="tv_no_file_picker">Пожалуйста, установите утилиту управления файлами для их просмотра</string>
     <string name="app_name">GOLOAi</string>
-    <string name="app_description">GOLOAi: защищённое VPN-приложение с авторизацией Fason, тарифными функциями и управлением VPN-подключением.</string>
+    <string name="app_description">GOLOAi: защищённое VPN-приложение с авторизацией GOLOAi, тарифными функциями и управлением VPN-подключением.</string>
     <string name="tv_add_tunnel_get_started">Добавьте туннель GOLOAi, чтобы начать</string>
     <string name="disable_config_export_title">Отключить экспорт конфигурации</string>
     <string name="disable_config_export_description">Отключение экспорта конфигурации делает приватные ключи менее доступными</string>
