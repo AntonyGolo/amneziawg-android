@@ -61,6 +61,7 @@ object GoloAiBilling {
         val status: String,
         val periodDays: Int,
         val packageName: String?,
+        val gateway: String,
         val rejectReason: String?,
         val createdAt: String
     )
@@ -80,12 +81,24 @@ object GoloAiBilling {
         val paymentMethods: List<PaymentMethod>,
         val yoomoneyEnabled: Boolean,
         val yoomoneyCurrency: String,
+        val duckgoEnabled: Boolean,
+        val duckgoCurrency: String,
         val cryptoEnabled: Boolean,
         val cryptoAsset: String,
-        val cryptoNetwork: String
+        val cryptoNetwork: String,
+        val usdRubRate: Int
     )
 
     data class YoomoneyCheckout(
+        val requestId: Int,
+        val redirectUrl: String,
+        val amount: String,
+        val currency: String,
+        val label: String,
+        val periodDays: Int
+    )
+
+    data class DuckGoCheckout(
         val requestId: Int,
         val redirectUrl: String,
         val amount: String,
@@ -186,14 +199,18 @@ object GoloAiBilling {
         }
         val gateways = d.optJSONObject("gateways") ?: JSONObject()
         val yoomoney = gateways.optJSONObject("yoomoney") ?: JSONObject()
+        val duckgo = gateways.optJSONObject("duckgo") ?: JSONObject()
         val crypto = gateways.optJSONObject("crypto") ?: JSONObject()
         return CheckoutInfo(
             paymentMethods = methods,
             yoomoneyEnabled = yoomoney.optBoolean("enabled", false),
             yoomoneyCurrency = yoomoney.str("currency", "RUB"),
+            duckgoEnabled = duckgo.optBoolean("enabled", false),
+            duckgoCurrency = duckgo.str("currency", "RUB"),
             cryptoEnabled = crypto.optBoolean("enabled", false),
             cryptoAsset = crypto.str("asset"),
-            cryptoNetwork = crypto.str("network")
+            cryptoNetwork = crypto.str("network"),
+            usdRubRate = d.optInt("usdRubRate", 100)
         )
     }
 
@@ -211,6 +228,21 @@ object GoloAiBilling {
         val d = requestJson(context, "POST", "/api/subscription/yoomoney/checkout", body)
             .optJSONObject("data") ?: JSONObject()
         return YoomoneyCheckout(
+            requestId = d.optInt("requestId"),
+            redirectUrl = d.str("redirectUrl"),
+            amount = d.str("amount"),
+            currency = d.str("currency", "RUB"),
+            label = d.str("label"),
+            periodDays = d.optInt("periodDays")
+        )
+    }
+
+    fun duckgoCheckout(context: Context, packageId: Int?): DuckGoCheckout {
+        val body = JSONObject()
+        if (packageId != null) body.put("packageId", packageId)
+        val d = requestJson(context, "POST", "/api/subscription/duckgo/checkout", body)
+            .optJSONObject("data") ?: JSONObject()
+        return DuckGoCheckout(
             requestId = d.optInt("requestId"),
             redirectUrl = d.str("redirectUrl"),
             amount = d.str("amount"),
@@ -313,6 +345,7 @@ object GoloAiBilling {
         status = o.str("status"),
         periodDays = o.optInt("periodDays"),
         packageName = o.strOrNull("packageName"),
+        gateway = o.str("gateway", "manual"),
         rejectReason = o.strOrNull("rejectReason"),
         createdAt = o.str("createdAt")
     )

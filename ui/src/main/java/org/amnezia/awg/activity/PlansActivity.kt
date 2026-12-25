@@ -457,7 +457,15 @@ class PlansActivity : AppCompatActivity() {
             if (!pending.packageName.isNullOrEmpty()) {
                 card.addView(textView("Пакет: ${pending.packageName}", 13f, pal.textSecondary))
             }
-            card.addView(textView("После подтверждения оплаты нажмите «Обновить».", 12f, pal.textSecondary))
+            val gatewayHint = when (pending.gateway) {
+                "yoomoney" -> "Оплата картой YooMoney подтверждается платёжной системой автоматически."
+                "duckgo" -> "Оплата картой DuckGo подтверждается платёжной системой автоматически."
+                else -> "После подтверждения оплаты нажмите «Обновить»."
+            }
+            card.addView(textView(gatewayHint, 12f, pal.textSecondary))
+            if (pending.gateway == "yoomoney" || pending.gateway == "duckgo") {
+                card.addView(primaryButton("Проверить оплату") { load() })
+            }
             content.addView(card)
             animateIn(card)
         }
@@ -481,7 +489,15 @@ class PlansActivity : AppCompatActivity() {
 
     // ---- actions ----
 
+    private fun requireLogin(): Boolean {
+        if (loggedIn) return true
+        Toast.makeText(this, "Войдите в аккаунт, чтобы оплатить", Toast.LENGTH_SHORT).show()
+        startActivity(Intent(this, AccountActivity::class.java))
+        return false
+    }
+
     private fun claimPackage(pkg: GoloAiBilling.FeaturePackage) {
+        if (!requireLogin()) return
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { GoloAiBilling.claimPackage(this@PlansActivity, pkg.id) }
@@ -512,6 +528,7 @@ class PlansActivity : AppCompatActivity() {
     }
 
     private fun openPurchaseDialog(pkg: GoloAiBilling.FeaturePackage) {
+        if (!requireLogin()) return
         pendingScreenshot = null
         screenshotLabel = null
         val info = checkoutInfo
@@ -528,7 +545,7 @@ class PlansActivity : AppCompatActivity() {
             .setNegativeButton("Закрыть", null)
             .create()
 
-        if (info == null || (!info.yoomoneyEnabled && !info.cryptoEnabled && info.paymentMethods.isEmpty())) {
+        if (info == null || (!info.yoomoneyEnabled && !info.duckgoEnabled && !info.cryptoEnabled && info.paymentMethods.isEmpty())) {
             layout.addView(
                 textView(
                     "Онлайн-оплата сейчас недоступна: администратор не включил платёжные методы. " +
@@ -541,8 +558,9 @@ class PlansActivity : AppCompatActivity() {
             return
         }
 
+        layout.addView(sectionTitle("ОНЛАЙН-ОПЛАТА"))
         if (info.yoomoneyEnabled) {
-            layout.addView(primaryButton("Оплатить картой (YooMoney)") {
+            layout.addView(primaryButton("Оплатить картой (YooMoney) — ${rubAmountText(pkg.priceCents, info.usdRubRate)} ₽") {
                 lifecycleScope.launch {
                     try {
                         val checkout = withContext(Dispatchers.IO) {
@@ -550,6 +568,24 @@ class PlansActivity : AppCompatActivity() {
                         }
                         dialog.dismiss()
                         openExternalUrl(checkout.redirectUrl)
+                        showBrowserPaymentDialog("Оплата через YooMoney", checkout.redirectUrl)
+                    } catch (e: Throwable) {
+                        toastError(e)
+                    }
+                }
+            })
+        }
+
+        if (info.duckgoEnabled) {
+            layout.addView(primaryButton("Оплатить картой (DuckGo) — ${duckgoAmountText(pkg.priceCents, info.usdRubRate, info.duckgoCurrency)} ${info.duckgoCurrency}") {
+                lifecycleScope.launch {
+                    try {
+                        val checkout = withContext(Dispatchers.IO) {
+                            GoloAiBilling.duckgoCheckout(this@PlansActivity, pkg.id)
+                        }
+                        dialog.dismiss()
+                        openExternalUrl(checkout.redirectUrl)
+                        showBrowserPaymentDialog("Оплата через DuckGo", checkout.redirectUrl)
                     } catch (e: Throwable) {
                         toastError(e)
                     }
@@ -717,6 +753,36 @@ class PlansActivity : AppCompatActivity() {
         } catch (e: Throwable) {
             copyToClipboard("payment_url", url)
             Toast.makeText(this, "Ссылка на оплату скопирована в буфер обмена", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Диалог «оплата открыта в браузере»: пользователь может проверить статус или открыть ссылку заново. */
+    private fun showBrowserPaymentDialog(title: String, url: String) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(
+                "Страница оплаты открыта в браузере.\n\n" +
+                    "После успешной оплаты вернитесь в приложение и нажмите «Проверить оплату» — " +
+                    "статус заявки обновится автоматически."
+            )
+            .setPositiveButton("Проверить оплату") { _, _ -> load() }
+            .setNeutralButton("Открыть оплату снова") { _, _ -> openExternalUrl(url) }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
+
+    /** Сумма в рублях: priceCents (USD) × курс USD/RUB. */
+    private fun rubAmountText(priceCents: Int, usdRubRate: Int): String {
+        val rate = if (usdRubRate > 0) usdRubRate else 100
+        return String.format(java.util.Locale.US, "%.2f", priceCents / 100.0 * rate)
+    }
+
+    /** Сумма для DuckGo в валюте шлюза: RUB конвертируется по курсу, остальные — как в priceCents (USD). */
+    private fun duckgoAmountText(priceCents: Int, usdRubRate: Int, currency: String): String {
+        return if (currency.trim().equals("RUB", ignoreCase = true)) {
+            rubAmountText(priceCents, usdRubRate)
+        } else {
+            String.format(java.util.Locale.US, "%.2f", priceCents / 100.0)
         }
     }
 
