@@ -9,16 +9,22 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.addCallback
 import androidx.appcompat.app.ActionBar
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentTransaction
 import androidx.fragment.app.commit
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import org.amnezia.awg.R
 import org.amnezia.awg.fragment.TunnelDetailFragment
 import org.amnezia.awg.fragment.TunnelEditorFragment
 import org.amnezia.awg.model.ObservableTunnel
+import org.amnezia.awg.util.GoloAiUpdater
+import java.io.File
 
 /**
  * CRUD interface for AmneziaWG tunnels. This activity serves as the main entry point to the
@@ -29,6 +35,7 @@ class MainActivity : BaseActivity(), FragmentManager.OnBackStackChangedListener 
     private var actionBar: ActionBar? = null
     private var isTwoPaneLayout = false
     private var backPressedCallback: OnBackPressedCallback? = null
+    private var pendingUpdateApk: File? = null
 
     private fun handleBackPressed() {
         val backStackEntries = supportFragmentManager.backStackEntryCount
@@ -63,6 +70,85 @@ class MainActivity : BaseActivity(), FragmentManager.OnBackStackChangedListener 
         supportFragmentManager.addOnBackStackChangedListener(this)
         backPressedCallback = onBackPressedDispatcher.addCallback(this) { handleBackPressed() }
         onBackStackChanged()
+        checkForAppUpdate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pendingUpdateApk != null && GoloAiUpdater.canInstall(this)) {
+            installPendingUpdate()
+        }
+    }
+
+    private fun checkForAppUpdate() {
+        lifecycleScope.launch {
+            val info = runCatching { GoloAiUpdater.checkForUpdate(this@MainActivity) }.getOrNull() ?: return@launch
+            if (isFinishing || isDestroyed) return@launch
+            val builder = AlertDialog.Builder(this@MainActivity)
+                .setTitle(if (info.forced) "Требуется обновление ${info.versionName}" else "Доступно обновление ${info.versionName}")
+                .setMessage(buildString {
+                    append(
+                        if (info.forced) "Эта версия больше не поддерживается. Установите новую сборку ${info.versionCode}."
+                        else "Новая сборка ${info.versionCode} готова к установке."
+                    )
+                    if (info.notes.isNotBlank()) append("\n\n").append(info.notes)
+                })
+                .setPositiveButton("Обновить") { _, _ -> downloadAndInstallUpdate(info) }
+            if (!info.forced) builder.setNegativeButton("Позже", null) else builder.setCancelable(false)
+            builder.show()
+        }
+    }
+
+    private fun downloadAndInstallUpdate(info: GoloAiUpdater.UpdateInfo) {
+        val progress = AlertDialog.Builder(this@MainActivity)
+            .setTitle("Загрузка обновления")
+            .setMessage("Скачиваем ${info.versionName}…")
+            .setCancelable(false)
+            .show()
+        lifecycleScope.launch {
+            val result = runCatching { GoloAiUpdater.downloadUpdate(this@MainActivity, info) }
+            progress.dismiss()
+            result.onSuccess { apk ->
+                pendingUpdateApk = apk
+                if (GoloAiUpdater.canInstall(this@MainActivity)) {
+                    installPendingUpdate()
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Разрешите установку приложений из этого источника и вернитесь в приложение",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    GoloAiUpdater.openInstallPermissionSettings(this@MainActivity)
+                }
+            }.onFailure { e ->
+                val message = e.message ?: "ошибка"
+                Toast.makeText(
+                    this@MainActivity,
+                    "Не удалось скачать обновление: $message",
+                    Toast.LENGTH_LONG
+                ).show()
+                lifecycleScope.launch { GoloAiUpdater.report(this@MainActivity, "error", "download: $message") }
+            }
+        }
+    }
+
+    private fun installPendingUpdate() {
+        val apk = pendingUpdateApk ?: return
+        pendingUpdateApk = null
+        if (!apk.exists()) return
+        runCatching { GoloAiUpdater.installApk(this, apk) }
+            .onSuccess {
+                lifecycleScope.launch { GoloAiUpdater.report(this@MainActivity, "install", "installer launched: ${apk.name}") }
+            }
+            .onFailure {
+                val message = it.message ?: "ошибка"
+                Toast.makeText(
+                    this,
+                    "Не удалось запустить установку: $message",
+                    Toast.LENGTH_LONG
+                ).show()
+                lifecycleScope.launch { GoloAiUpdater.report(this@MainActivity, "error", "install: $message") }
+            }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
