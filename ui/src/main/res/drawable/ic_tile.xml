@@ -3,89 +3,98 @@
     android:height="24dp"
     android:viewportWidth="124"
     android:viewportHeight="124">
-    <!-- GOLOAi neon orb: rounded badge, orbits, circuits and glowing core -->
-    <path
-        android:fillColor="#0B1020"
-        android:pathData="M34,2 h56 a32,32 0 0 1 32,32 v56 a32,32 0 0 1 -32,32 h-56 a32,32 0 0 1 -32,-32 v-56 a32,32 0 0 1 32,-32 z" />
+    <!-- GOLOAi orb glyph for the quick settings tile.
+         SystemUI tints tile icons into a single color (white/dark) using the
+         alpha channel, so the icon must not have an opaque background fill and
+         uses alpha levels instead of colors to keep the shapes readable. -->
+
+    <!-- badge outline -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#7C3AED"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.45"
         android:strokeWidth="4"
         android:pathData="M34,2 h56 a32,32 0 0 1 32,32 v56 a32,32 0 0 1 -32,32 h-56 a32,32 0 0 1 -32,-32 v-56 a32,32 0 0 1 32,-32 z" />
 
     <!-- outer orbit -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#00E5FF"
-        android:strokeAlpha="0.9"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.85"
         android:strokeWidth="3"
         android:pathData="M62,18 a44,44 0 1,0 0,88 a44,44 0 1,0 0,-88" />
     <path
-        android:fillColor="#00E5FF"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M62,14 a4,4 0 1,0 0,8 a4,4 0 1,0 0,-8" />
     <path
-        android:fillColor="#FF4D8D"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M106,58 a4,4 0 1,0 0,8 a4,4 0 1,0 0,-8" />
     <path
-        android:fillColor="#7C3AED"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M62,102 a4,4 0 1,0 0,8 a4,4 0 1,0 0,-8" />
 
     <!-- inner orbit -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#7C3AED"
-        android:strokeAlpha="0.55"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.5"
         android:strokeWidth="2"
         android:pathData="M62,32 a30,30 0 1,0 0,60 a30,30 0 1,0 0,-60" />
 
     <!-- circuits -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#7C3AED"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.9"
         android:strokeLineCap="round"
         android:strokeWidth="3"
         android:pathData="M62,40 V20" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#7C3AED"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.9"
         android:strokeLineCap="round"
         android:strokeWidth="3"
         android:pathData="M62,84 V104" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#7C3AED"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.9"
         android:strokeLineCap="round"
         android:strokeWidth="3"
         android:pathData="M40,62 H20" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#7C3AED"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.9"
         android:strokeLineCap="round"
         android:strokeWidth="3"
         android:pathData="M84,62 H104" />
 
     <!-- circuit endpoints -->
     <path
-        android:fillColor="#00E5FF"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M62,17 a3,3 0 1,0 0,6 a3,3 0 1,0 0,-6" />
     <path
-        android:fillColor="#FF4D8D"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M62,101 a3,3 0 1,0 0,6 a3,3 0 1,0 0,-6" />
     <path
-        android:fillColor="#7C3AED"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M17,62 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
     <path
-        android:fillColor="#00E5FF"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M101,62 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
 
     <!-- core -->
     <path
-        android:fillColor="#7C3AED"
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.55"
         android:pathData="M62,45 a17,17 0 1,0 0,34 a17,17 0 1,0 0,-34" />
     <path
-        android:fillColor="#00E5FF"
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.85"
         android:pathData="M62,52 a10,10 0 1,0 0,20 a10,10 0 1,0 0,-20" />
     <path
-        android:fillColor="#FFFFFF"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M62,57 a5,5 0 1,0 0,10 a5,5 0 1,0 0,-10" />
 </vector>
