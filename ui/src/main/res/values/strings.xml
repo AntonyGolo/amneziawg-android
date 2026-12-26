@@ -211,6 +211,8 @@
     <string name="quick_settings_tile_add_title">Add tile to quick settings panel</string>
     <string name="quick_settings_tile_add_summary">The shortcut tile toggles the most recent tunnel</string>
     <string name="quick_settings_tile_add_failure">Unable to add shortcut tile: error %d</string>
+    <string name="quick_settings_tile_added">Tile added to quick settings panel</string>
+    <string name="quick_settings_tile_already_added">Tile is already in quick settings panel. To refresh its icon, remove it and add it again.</string>
     <string name="quick_settings_tile_action">Toggle tunnel</string>
     <string name="restore_on_boot_summary_off">Will not bring up enabled tunnels at boot</string>
     <string name="restore_on_boot_summary_on">Will bring up enabled tunnels at boot</string>

@@ -212,6 +212,8 @@
     <string name="quick_settings_tile_add_title">Добавить элемент в панель быстрых настроек</string>
     <string name="quick_settings_tile_add_summary">Элемент переключает последний активный туннель</string>
     <string name="quick_settings_tile_add_failure">Не удается добавить ярлык: ошибка %d</string>
+    <string name="quick_settings_tile_added">Элемент добавлен в панель быстрых настроек</string>
+    <string name="quick_settings_tile_already_added">Элемент уже есть в панели быстрых настроек. Чтобы обновить иконку, удалите его и добавьте заново.</string>
     <string name="quick_settings_tile_action">Переключить туннель</string>
     <string name="restore_on_boot_summary_off">Не поднимать ранее выбранные туннели при загрузке</string>
     <string name="restore_on_boot_summary_on">Поднимать ранее выбранные туннели при загрузке</string>
