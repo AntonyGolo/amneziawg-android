@@ -14,6 +14,7 @@ import android.util.AttributeSet
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.RequiresApi
+import androidx.appcompat.app.AlertDialog
 import androidx.preference.Preference
 import org.amnezia.awg.QuickTileService
 import org.amnezia.awg.R
@@ -27,7 +28,7 @@ class QuickTilePreference(context: Context, attrs: AttributeSet?) : Preference(c
     override fun onClick() {
         val statusBarManager = context.getSystemService(StatusBarManager::class.java)
         if (statusBarManager == null) {
-            Toast.makeText(context, context.getString(R.string.quick_settings_tile_add_failure, -1), Toast.LENGTH_LONG).show()
+            showError(StatusBarManager.TILE_ADD_REQUEST_ERROR_NO_STATUS_BAR_SERVICE)
             return
         }
         try {
@@ -46,14 +47,42 @@ class QuickTilePreference(context: Context, attrs: AttributeSet?) : Preference(c
                         Toast.makeText(context, R.string.quick_settings_tile_already_added, Toast.LENGTH_LONG).show()
                         removePreference()
                     }
-                    else ->
-                        Toast.makeText(context, context.getString(R.string.quick_settings_tile_add_failure, result), Toast.LENGTH_LONG).show()
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED ->
+                        showManualAddDialog()
+                    else -> showError(result)
                 }
             }
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to request adding quick settings tile", t)
-            Toast.makeText(context, context.getString(R.string.quick_settings_tile_add_failure, -1), Toast.LENGTH_LONG).show()
+            showError(-1)
         }
+    }
+
+    private fun showError(result: Int) {
+        val message = when (result) {
+            StatusBarManager.TILE_ADD_REQUEST_ERROR_MISMATCHED_PACKAGE ->
+                context.getString(R.string.quick_settings_tile_error_mismatched_package)
+            StatusBarManager.TILE_ADD_REQUEST_ERROR_REQUEST_IN_PROGRESS ->
+                context.getString(R.string.quick_settings_tile_error_request_in_progress)
+            StatusBarManager.TILE_ADD_REQUEST_ERROR_BAD_COMPONENT ->
+                context.getString(R.string.quick_settings_tile_error_bad_component)
+            StatusBarManager.TILE_ADD_REQUEST_ERROR_NOT_CURRENT_USER ->
+                context.getString(R.string.quick_settings_tile_error_not_current_user)
+            StatusBarManager.TILE_ADD_REQUEST_ERROR_APP_NOT_IN_FOREGROUND ->
+                context.getString(R.string.quick_settings_tile_error_not_in_foreground)
+            StatusBarManager.TILE_ADD_REQUEST_ERROR_NO_STATUS_BAR_SERVICE ->
+                context.getString(R.string.quick_settings_tile_error_no_status_bar)
+            else -> context.getString(R.string.quick_settings_tile_add_failure, result)
+        }
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun showManualAddDialog() {
+        AlertDialog.Builder(context)
+            .setTitle(R.string.quick_settings_tile_add_manual_title)
+            .setMessage(R.string.quick_settings_tile_add_manual_message)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     private fun removePreference() {

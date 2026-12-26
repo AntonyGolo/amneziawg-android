@@ -214,6 +214,14 @@
     <string name="quick_settings_tile_add_failure">Не удается добавить ярлык: ошибка %d</string>
     <string name="quick_settings_tile_added">Элемент добавлен в панель быстрых настроек</string>
     <string name="quick_settings_tile_already_added">Элемент уже есть в панели быстрых настроек. Чтобы обновить иконку, удалите его и добавьте заново.</string>
+    <string name="quick_settings_tile_add_manual_title">Добавить элемент вручную</string>
+    <string name="quick_settings_tile_add_manual_message">Android не добавил элемент: системный запрос был отклонён или окно было закрыто.\n\nДобавить можно вручную: откройте панель быстрых настроек, нажмите «Изменить» (карандаш), найдите \"GOLOAi\" в списке доступных плиток и перетащите в активные.\n\nЕсли системное окно больше вообще не появляется, Android запомнил предыдущие отказы и заблокировал запросы для этого приложения. Сбросить это можно, переустановив приложение (или очистив его данные).</string>
+    <string name="quick_settings_tile_error_mismatched_package">Не удаётся добавить элемент: несовпадение пакета</string>
+    <string name="quick_settings_tile_error_request_in_progress">Запрос уже выполняется, попробуйте через минуту</string>
+    <string name="quick_settings_tile_error_bad_component">Не удаётся добавить элемент: служба плитки настроена некорректно</string>
+    <string name="quick_settings_tile_error_not_current_user">Не удаётся добавить элемент: это не текущий пользователь</string>
+    <string name="quick_settings_tile_error_not_in_foreground">Откройте приложение и попробуйте снова: запрос требует активного приложения</string>
+    <string name="quick_settings_tile_error_no_status_bar">Не удаётся добавить элемент: служба строки состояния недоступна</string>
     <string name="quick_settings_tile_action">Переключить туннель</string>
     <string name="restore_on_boot_summary_off">Не поднимать ранее выбранные туннели при загрузке</string>
     <string name="restore_on_boot_summary_on">Поднимать ранее выбранные туннели при загрузке</string>

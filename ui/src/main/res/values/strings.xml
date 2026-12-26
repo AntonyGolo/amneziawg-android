@@ -213,6 +213,14 @@
     <string name="quick_settings_tile_add_failure">Unable to add shortcut tile: error %d</string>
     <string name="quick_settings_tile_added">Tile added to quick settings panel</string>
     <string name="quick_settings_tile_already_added">Tile is already in quick settings panel. To refresh its icon, remove it and add it again.</string>
+    <string name="quick_settings_tile_add_manual_title">Add tile manually</string>
+    <string name="quick_settings_tile_add_manual_message">Android did not add the tile (the system dialog was dismissed or the request was declined).\n\nYou can always add it by hand: open the quick settings panel, tap Edit (pencil), find \"GOLOAi\" in the list of available tiles and drag it into the active tiles.\n\nIf the system dialog no longer appears at all, Android has remembered earlier dismissals and blocked requests for this app. Reinstalling the app (or clearing its data) resets that.</string>
+    <string name="quick_settings_tile_error_mismatched_package">Unable to add tile: package mismatch</string>
+    <string name="quick_settings_tile_error_request_in_progress">A tile request is already in progress, try again in a minute</string>
+    <string name="quick_settings_tile_error_bad_component">Unable to add tile: tile service is not configured properly</string>
+    <string name="quick_settings_tile_error_not_current_user">Unable to add tile: not the current user</string>
+    <string name="quick_settings_tile_error_not_in_foreground">Open the app and try again: the request needs the app in foreground</string>
+    <string name="quick_settings_tile_error_no_status_bar">Unable to add tile: status bar service is unavailable</string>
     <string name="quick_settings_tile_action">Toggle tunnel</string>
     <string name="restore_on_boot_summary_off">Will not bring up enabled tunnels at boot</string>
     <string name="restore_on_boot_summary_on">Will bring up enabled tunnels at boot</string>
