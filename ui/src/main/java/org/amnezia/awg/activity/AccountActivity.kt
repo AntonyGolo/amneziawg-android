@@ -34,6 +34,11 @@ class AccountActivity : SiteBaseActivity() {
     private lateinit var regPasswordField: EditText
     private lateinit var registerButton: Button
     private lateinit var registerCard: LinearLayout
+    private lateinit var emailVerifyCard: LinearLayout
+    private lateinit var emailVerifyInfo: TextView
+    private lateinit var emailCodeField: EditText
+    private lateinit var emailVerifyButton: Button
+    private lateinit var emailResendButton: Button
     private lateinit var logoutButton: Button
     private lateinit var codeField: EditText
     private lateinit var backupCodeCheck: CheckBox
@@ -46,6 +51,7 @@ class AccountActivity : SiteBaseActivity() {
 
     private var pendingChallenge: String? = null
     private var registrationEnabled = false
+    private var emailVerifyIdentifier: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,6 +73,8 @@ class AccountActivity : SiteBaseActivity() {
         loginButton.setOnClickListener { doLogin() }
         registerButton.setOnClickListener { doRegister() }
         verifyButton.setOnClickListener { doVerify() }
+        emailVerifyButton.setOnClickListener { doVerifyEmail() }
+        emailResendButton.setOnClickListener { doResendEmailCode() }
         findViewById<Button>(VIEW_GET_KEY).setOnClickListener { doGetKey() }
         findViewById<Button>(VIEW_PLANS).setOnClickListener {
             startActivity(Intent(this, PlansActivity::class.java))
@@ -108,9 +116,21 @@ class AccountActivity : SiteBaseActivity() {
         emailField.visibility = visibility
         regPasswordField.visibility = visibility
         registerButton.visibility = visibility
+        if (!visible || emailVerifyIdentifier == null) emailVerifyCard.visibility = View.GONE
         sectionsCard.visibility = if (visible) View.GONE else View.VISIBLE
         if (!visible) renderSections()
         invalidateOptionsMenu()
+    }
+
+    private fun showEmailVerification(identifier: String, message: String) {
+        emailVerifyIdentifier = identifier
+        emailVerifyInfo.text = message
+        emailCodeField.setText("")
+        usernameField.visibility = View.GONE
+        passwordField.visibility = View.GONE
+        loginButton.visibility = View.GONE
+        registerCard.visibility = View.GONE
+        emailVerifyCard.visibility = View.VISIBLE
     }
 
     private fun renderSections() {
@@ -181,6 +201,8 @@ class AccountActivity : SiteBaseActivity() {
         loginButton.isEnabled = !busy
         registerButton.isEnabled = !busy
         verifyButton.isEnabled = !busy
+        emailVerifyButton.isEnabled = !busy
+        emailResendButton.isEnabled = !busy
         findViewById<Button>(VIEW_GET_KEY).isEnabled = !busy
         logoutButton.isEnabled = !busy
     }
@@ -192,6 +214,7 @@ class AccountActivity : SiteBaseActivity() {
     private fun completeLogin(username: String, serverUrl: String) {
         GoloAiAccount.save(this, serverUrl, GoloAiAccount.getToken(this), username)
         showTwoFactor(false)
+        emailVerifyIdentifier = null
         showLoginForm(false)
         pendingChallenge = null
         refreshStatus("Разделы доступны в меню ⋮ справа вверху.")
@@ -224,7 +247,13 @@ class AccountActivity : SiteBaseActivity() {
                     }
                 }
             } catch (e: Throwable) {
-                refreshStatus("Ошибка входа: ${e.message ?: "неизвестная ошибка"}")
+                val message = e.message ?: "неизвестная ошибка"
+                if (message.contains("Email not verified", ignoreCase = true)) {
+                    showEmailVerification(username, "Email не подтверждён. Введите 6-значный код из письма, отправленного на $username.")
+                    refreshStatus("Требуется подтверждение email")
+                } else {
+                    refreshStatus("Ошибка входа: $message")
+                }
             } finally {
                 setBusy(false)
             }
@@ -248,13 +277,67 @@ class AccountActivity : SiteBaseActivity() {
         statusText.text = "Регистрация..."
         lifecycleScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
+                val outcome = withContext(Dispatchers.IO) {
                     GoloAiAccount.register(this@AccountActivity, server, username, email, password)
                 }
-                completeLogin(result.username, server)
-                Toast.makeText(this@AccountActivity, "Аккаунт создан", Toast.LENGTH_SHORT).show()
+                when (outcome) {
+                    is GoloAiAccount.RegisterOutcome.VerificationRequired -> {
+                        showEmailVerification(
+                            outcome.email,
+                            "Код подтверждения отправлен на ${outcome.email}. Введите 6-значный код из письма."
+                        )
+                        refreshStatus("Подтвердите email, чтобы завершить регистрацию")
+                    }
+                    is GoloAiAccount.RegisterOutcome.Success -> {
+                        completeLogin(outcome.result.username, server)
+                        Toast.makeText(this@AccountActivity, "Аккаунт создан", Toast.LENGTH_SHORT).show()
+                    }
+                }
             } catch (e: Throwable) {
                 refreshStatus("Ошибка регистрации: ${e.message ?: "неизвестная ошибка"}")
+            } finally {
+                setBusy(false)
+            }
+        }
+    }
+
+    private fun doVerifyEmail() {
+        val identifier = emailVerifyIdentifier ?: return
+        val code = emailCodeField.text.toString().trim()
+        if (code.length != 6) {
+            Toast.makeText(this, "Введите 6-значный код из письма", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val server = serverUrl()
+        setBusy(true)
+        statusText.text = "Проверяем код..."
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    GoloAiAccount.verifyEmail(this@AccountActivity, server, identifier, code)
+                }
+                completeLogin(result.username, server)
+                Toast.makeText(this@AccountActivity, "Email подтверждён", Toast.LENGTH_SHORT).show()
+            } catch (e: Throwable) {
+                refreshStatus("Ошибка подтверждения: ${e.message ?: "неизвестная ошибка"}")
+            } finally {
+                setBusy(false)
+            }
+        }
+    }
+
+    private fun doResendEmailCode() {
+        val identifier = emailVerifyIdentifier ?: return
+        val server = serverUrl()
+        setBusy(true)
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    GoloAiAccount.resendVerification(this@AccountActivity, server, identifier)
+                }
+                Toast.makeText(this@AccountActivity, "Код отправлен повторно", Toast.LENGTH_SHORT).show()
+            } catch (e: Throwable) {
+                refreshStatus("Ошибка отправки кода: ${e.message ?: "неизвестная ошибка"}")
             } finally {
                 setBusy(false)
             }
@@ -387,6 +470,20 @@ class AccountActivity : SiteBaseActivity() {
         content.addView(registerCard)
         animateIn(registerCard)
 
+        emailVerifyCard = cardLayout()
+        emailVerifyCard.visibility = View.GONE
+        emailVerifyCard.addView(textView("Подтверждение email", 15f, pal.textPrimary, bold = true))
+        emailVerifyInfo = textView("", 12f, pal.textSecondary)
+        emailVerifyCard.addView(emailVerifyInfo)
+        emailCodeField = field("Код из письма (6 цифр)", InputType.TYPE_CLASS_NUMBER)
+        emailVerifyCard.addView(emailCodeField)
+        emailVerifyButton = primaryButton(VIEW_VERIFY_EMAIL, "Подтвердить email") { }
+        emailVerifyCard.addView(emailVerifyButton)
+        emailResendButton = secondaryButton(VIEW_RESEND_CODE, "Отправить код повторно") { }
+        emailVerifyCard.addView(emailResendButton)
+        content.addView(emailVerifyCard)
+        animateIn(emailVerifyCard)
+
         sectionsCard = cardLayout()
         sectionsCard.visibility = View.GONE
         sectionsCard.addView(textView("Разделы", 15f, pal.textPrimary, bold = true))
@@ -447,5 +544,7 @@ class AccountActivity : SiteBaseActivity() {
         const val VIEW_VERIFY = 1004
         const val VIEW_PLANS = 1005
         const val VIEW_REGISTER = 1006
+        const val VIEW_VERIFY_EMAIL = 1007
+        const val VIEW_RESEND_CODE = 1008
     }
 }

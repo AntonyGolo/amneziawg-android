@@ -150,16 +150,38 @@ object GoloAiAccount {
         return root.optJSONObject("data")?.optBoolean("enabled", false) ?: false
     }
 
-    fun register(context: Context, serverUrl: String, username: String, email: String, password: String): LoginResult {
+    fun register(context: Context, serverUrl: String, username: String, email: String, password: String): RegisterOutcome {
         val base = serverUrl.trim().trimEnd('/')
         val body = JSONObject()
             .put("username", username)
             .put("email", email)
             .put("password", password)
             .toString()
-        val result = toLoginResult(postJson("$base/api/auth/register", body, null), username)
+        val root = postJson("$base/api/auth/register", body, null)
+        val data = root.optJSONObject("data") ?: root
+        if (data.optBoolean("requiresEmailVerification", false)) {
+            return RegisterOutcome.VerificationRequired(
+                username = data.optString("username", username),
+                email = data.optString("email", email)
+            )
+        }
+        val result = toLoginResult(root, username)
+        save(context, base, result.token, result.username, result.role, result.permissions)
+        return RegisterOutcome.Success(result)
+    }
+
+    fun verifyEmail(context: Context, serverUrl: String, identifier: String, code: String): LoginResult {
+        val base = serverUrl.trim().trimEnd('/')
+        val body = JSONObject().put("identifier", identifier).put("code", code).toString()
+        val result = toLoginResult(postJson("$base/api/auth/verify-email", body, null), identifier)
         save(context, base, result.token, result.username, result.role, result.permissions)
         return result
+    }
+
+    fun resendVerification(context: Context, serverUrl: String, identifier: String) {
+        val base = serverUrl.trim().trimEnd('/')
+        val body = JSONObject().put("identifier", identifier).toString()
+        postJson("$base/api/auth/resend-verification", body, null)
     }
 
     data class LoginResult(val token: String, val username: String, val role: String, val permissions: List<String>)
@@ -172,6 +194,11 @@ object GoloAiAccount {
             val username: String,
             val methods: List<String>
         ) : LoginOutcome()
+    }
+
+    sealed class RegisterOutcome {
+        data class VerificationRequired(val username: String, val email: String) : RegisterOutcome()
+        data class Success(val result: LoginResult) : RegisterOutcome()
     }
 
     fun login(context: Context, serverUrl: String, username: String, password: String): LoginOutcome {
