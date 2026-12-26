@@ -29,6 +29,12 @@ class AccountActivity : SiteBaseActivity() {
     private lateinit var usernameField: EditText
     private lateinit var passwordField: EditText
     private lateinit var loginButton: Button
+    private lateinit var emailField: EditText
+    private lateinit var regUsernameField: EditText
+    private lateinit var regPasswordField: EditText
+    private lateinit var registerButton: Button
+    private lateinit var registerCard: LinearLayout
+    private lateinit var logoutButton: Button
     private lateinit var codeField: EditText
     private lateinit var backupCodeCheck: CheckBox
     private lateinit var verifyButton: Button
@@ -39,6 +45,7 @@ class AccountActivity : SiteBaseActivity() {
     private lateinit var sectionsContainer: LinearLayout
 
     private var pendingChallenge: String? = null
+    private var registrationEnabled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,17 +65,28 @@ class AccountActivity : SiteBaseActivity() {
         }
 
         loginButton.setOnClickListener { doLogin() }
+        registerButton.setOnClickListener { doRegister() }
         verifyButton.setOnClickListener { doVerify() }
         findViewById<Button>(VIEW_GET_KEY).setOnClickListener { doGetKey() }
         findViewById<Button>(VIEW_PLANS).setOnClickListener {
             startActivity(Intent(this, PlansActivity::class.java))
         }
-        findViewById<Button>(VIEW_LOGOUT).setOnClickListener {
-            GoloAiAccount.clearToken(this)
+        logoutButton.setOnClickListener {
+            GoloAiAccount.logout(this)
             passwordField.setText("")
             showLoginForm(true)
             refreshStatus("Вы вышли из аккаунта")
             invalidateOptionsMenu()
+        }
+
+        lifecycleScope.launch {
+            val enabled = try {
+                withContext(Dispatchers.IO) { GoloAiAccount.registerStatus(this@AccountActivity, serverUrl()) }
+            } catch (e: Throwable) {
+                false
+            }
+            registrationEnabled = enabled
+            registerCard.visibility = if (enabled && loginButton.visibility == View.VISIBLE) View.VISIBLE else View.GONE
         }
     }
 
@@ -85,6 +103,11 @@ class AccountActivity : SiteBaseActivity() {
         usernameField.visibility = visibility
         passwordField.visibility = visibility
         loginButton.visibility = visibility
+        registerCard.visibility = if (visible && registrationEnabled) View.VISIBLE else View.GONE
+        regUsernameField.visibility = visibility
+        emailField.visibility = visibility
+        regPasswordField.visibility = visibility
+        registerButton.visibility = visibility
         sectionsCard.visibility = if (visible) View.GONE else View.VISIBLE
         if (!visible) renderSections()
         invalidateOptionsMenu()
@@ -149,15 +172,17 @@ class AccountActivity : SiteBaseActivity() {
         statusBadge.text = if (logged) "Авторизован" else "Не авторизован"
         statusBadge.setTextColor(if (logged) pal.enabledText else pal.disabledText)
         statusBadge.background = pill(if (logged) pal.enabledBg else pal.disabledBg)
+        logoutButton.visibility = if (logged) View.VISIBLE else View.GONE
     }
 
     private fun serverUrl(): String = GoloAiAccount.getServerUrl(this).trim().trimEnd('/')
 
     private fun setBusy(busy: Boolean) {
         loginButton.isEnabled = !busy
+        registerButton.isEnabled = !busy
         verifyButton.isEnabled = !busy
         findViewById<Button>(VIEW_GET_KEY).isEnabled = !busy
-        findViewById<Button>(VIEW_LOGOUT).isEnabled = !busy
+        logoutButton.isEnabled = !busy
     }
 
     private fun showTwoFactor(visible: Boolean) {
@@ -200,6 +225,36 @@ class AccountActivity : SiteBaseActivity() {
                 }
             } catch (e: Throwable) {
                 refreshStatus("Ошибка входа: ${e.message ?: "неизвестная ошибка"}")
+            } finally {
+                setBusy(false)
+            }
+        }
+    }
+
+    private fun doRegister() {
+        val server = serverUrl()
+        val username = regUsernameField.text.toString().trim()
+        val email = emailField.text.toString().trim()
+        val password = regPasswordField.text.toString()
+        if (username.isEmpty() || email.isEmpty() || password.isEmpty()) {
+            Toast.makeText(this, "Заполните логин, email и пароль", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (password.length < 8) {
+            Toast.makeText(this, "Пароль должен быть не короче 8 символов", Toast.LENGTH_SHORT).show()
+            return
+        }
+        setBusy(true)
+        statusText.text = "Регистрация..."
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    GoloAiAccount.register(this@AccountActivity, server, username, email, password)
+                }
+                completeLogin(result.username, server)
+                Toast.makeText(this@AccountActivity, "Аккаунт создан", Toast.LENGTH_SHORT).show()
+            } catch (e: Throwable) {
+                refreshStatus("Ошибка регистрации: ${e.message ?: "неизвестная ошибка"}")
             } finally {
                 setBusy(false)
             }
@@ -317,6 +372,21 @@ class AccountActivity : SiteBaseActivity() {
         content.addView(loginCard)
         animateIn(loginCard)
 
+        registerCard = cardLayout()
+        registerCard.visibility = View.GONE
+        registerCard.addView(textView("Регистрация", 15f, pal.textPrimary, bold = true))
+        registerCard.addView(textView("Создайте аккаунт GOLOAi прямо в приложении.", 12f, pal.textSecondary))
+        regUsernameField = field("Логин (3–30 символов: буквы, цифры, _)", InputType.TYPE_CLASS_TEXT)
+        emailField = field("Email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        regPasswordField = field("Пароль (от 8 символов)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        registerCard.addView(regUsernameField)
+        registerCard.addView(emailField)
+        registerCard.addView(regPasswordField)
+        registerButton = primaryButton(VIEW_REGISTER, "Создать аккаунт") { }
+        registerCard.addView(registerButton)
+        content.addView(registerCard)
+        animateIn(registerCard)
+
         sectionsCard = cardLayout()
         sectionsCard.visibility = View.GONE
         sectionsCard.addView(textView("Разделы", 15f, pal.textPrimary, bold = true))
@@ -359,9 +429,9 @@ class AccountActivity : SiteBaseActivity() {
         actionsCard.addView(
             secondaryButton(VIEW_PLANS, "Тарифы и функции") { }
         )
-        actionsCard.addView(
-            secondaryButton(VIEW_LOGOUT, "Выйти из аккаунта") { }
-        )
+        logoutButton = secondaryButton(VIEW_LOGOUT, "Выйти из аккаунта") { }
+        logoutButton.visibility = View.GONE
+        actionsCard.addView(logoutButton)
         content.addView(actionsCard)
         animateIn(actionsCard)
 
@@ -376,5 +446,6 @@ class AccountActivity : SiteBaseActivity() {
         const val VIEW_LOGOUT = 1003
         const val VIEW_VERIFY = 1004
         const val VIEW_PLANS = 1005
+        const val VIEW_REGISTER = 1006
     }
 }

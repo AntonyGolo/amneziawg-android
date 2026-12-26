@@ -136,6 +136,32 @@ object GoloAiAccount {
             .apply()
     }
 
+    fun logout(context: Context) {
+        val token = getToken(context)
+        if (!token.isNullOrEmpty()) {
+            runCatching { postJson("${getServerUrl(context)}/api/auth/logout", "{}", token) }
+        }
+        clearToken(context)
+    }
+
+    fun registerStatus(context: Context, serverUrl: String): Boolean {
+        val base = serverUrl.trim().trimEnd('/')
+        val root = getJson("$base/api/auth/register/status", null)
+        return root.optJSONObject("data")?.optBoolean("enabled", false) ?: false
+    }
+
+    fun register(context: Context, serverUrl: String, username: String, email: String, password: String): LoginResult {
+        val base = serverUrl.trim().trimEnd('/')
+        val body = JSONObject()
+            .put("username", username)
+            .put("email", email)
+            .put("password", password)
+            .toString()
+        val result = toLoginResult(postJson("$base/api/auth/register", body, null), username)
+        save(context, base, result.token, result.username, result.role, result.permissions)
+        return result
+    }
+
     data class LoginResult(val token: String, val username: String, val role: String, val permissions: List<String>)
     data class VpnKeyResult(val config: String, val name: String, val address: String, val publicKey: String)
 
