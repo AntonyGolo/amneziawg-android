@@ -86,7 +86,7 @@ no:uci
     @Test
     fun recognisesRouterOs() {
         val info = RouterProbe.classifyRouterOs(
-            "uptime: 1h\nversion: 7.14.3 (stable)\nboard-name: RB5009UG+S+\narchitecture-name: arm64"
+            "uptime: 1h\nversion: 7.14.3 (stable)\nboard-name: RB5009UG+S+\nplatform: MikroTik\narchitecture-name: arm64"
         )
         assertNotNull(info)
         assertEquals(RouterPlatform.ROUTEROS, info?.platform)

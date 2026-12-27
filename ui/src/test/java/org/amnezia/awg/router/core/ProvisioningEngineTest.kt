@@ -37,7 +37,7 @@ class ProvisioningEngineTest {
     @Test
     fun sanitizesInterfaceName() {
         assertEquals("awg_12", LinuxRouterPlan.sanitizeInterfaceName("awg_12"))
-        assertEquals("awg_router", LinuxRouterPlan.sanitizeInterfaceName("awg/router-1"))
+        assertEquals("awg_router_1", LinuxRouterPlan.sanitizeInterfaceName("awg/router-1"))
         assertEquals("awgrouter", LinuxRouterPlan.sanitizeInterfaceName(""))
     }
 

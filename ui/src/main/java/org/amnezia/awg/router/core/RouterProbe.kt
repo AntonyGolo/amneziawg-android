@@ -113,7 +113,7 @@ echo $MARKER_END
                 if (trimmed.startsWith("DISTRIB_DESCRIPTION", ignoreCase = true) ||
                     trimmed.startsWith("PRETTY_NAME", ignoreCase = true)
                 ) {
-                    val value = trimmed.substringAfter('=').trim().trim('"')
+                    val value = trimmed.substringAfter('=').trim().trim('"', '\'')
                     if (value.isNotEmpty()) return value
                 }
             }
