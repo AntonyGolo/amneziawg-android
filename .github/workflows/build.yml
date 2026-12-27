@@ -84,6 +84,21 @@ jobs:
         echo "${KEYSTORE_B64}" | base64 --decode > release.keystore.jks
         echo "KEYSTORE_PATH=${PWD}/release.keystore.jks" >> "$GITHUB_ENV"
 
+    - name: Run unit tests
+      shell: bash
+      run: |
+        set -euo pipefail
+        chmod +x ./gradlew
+        ./gradlew --no-daemon --stacktrace testDebugUnitTest 2>&1 | tee test.log
+
+    - name: Upload unit test log
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: unit-test-log-${{ github.run_id }}
+        path: test.log
+        if-no-files-found: ignore
+
     - name: Build
       shell: bash
       run: |

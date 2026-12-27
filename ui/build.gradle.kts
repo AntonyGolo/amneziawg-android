@@ -91,8 +91,10 @@ dependencies {
     implementation(libs.google.material)
     implementation(libs.zxing.android.embedded)
     implementation("com.google.zxing:core:3.5.3")
+    implementation(libs.jsch)
     implementation(libs.kotlinx.coroutines.android)
     coreLibraryDesugaring(libs.desugarJdkLibs)
+    testImplementation(libs.junit)
 }
 
 tasks.withType<JavaCompile>().configureEach {

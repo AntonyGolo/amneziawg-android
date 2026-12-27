@@ -65,6 +65,7 @@ abstract class SiteBaseActivity : AppCompatActivity() {
         if (GoloAiAccount.hasPermission(this, "vpn:access") || GoloAiAccount.hasPermission(this, "vpn:keys")) {
             menu.add(Menu.NONE, MENU_VPN, 7, "VPN Panel")
         }
+        menu.add(Menu.NONE, MENU_ROUTERS, 10, "Роутеры")
         if (GoloAiAccount.hasPermission(this, "vms:access")) menu.add(Menu.NONE, MENU_VMS, 8, "Видеонаблюдение")
         if (GoloAiAccount.hasPermission(this, "payments:manage")) menu.add(Menu.NONE, MENU_PAYMENTS, 9, "Payments")
         return true
@@ -106,6 +107,10 @@ abstract class SiteBaseActivity : AppCompatActivity() {
             }
             MENU_VPN -> {
                 navigate(VpnPanelActivity::class.java)
+                true
+            }
+            MENU_ROUTERS -> {
+                navigate(RoutersActivity::class.java)
                 true
             }
             MENU_VMS -> {
@@ -478,5 +483,6 @@ abstract class SiteBaseActivity : AppCompatActivity() {
         const val MENU_VPN = 2008
         const val MENU_VMS = 2009
         const val MENU_PAYMENTS = 2010
+        const val MENU_ROUTERS = 2011
     }
 }

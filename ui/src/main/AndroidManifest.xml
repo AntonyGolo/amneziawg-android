@@ -153,6 +153,30 @@
             android:exported="false" />
 
         <activity
+            android:name=".activity.RoutersActivity"
+            android:label="Роутеры"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.RouterSetupActivity"
+            android:label="Подключение роутера"
+            android:parentActivityName=".activity.RoutersActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.RouterDetailActivity"
+            android:label="Роутер"
+            android:parentActivityName=".activity.RoutersActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.RouterConsoleActivity"
+            android:label="SSH-консоль"
+            android:parentActivityName=".activity.RouterDetailActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".activity.TunnelCreatorActivity"
             android:label="@string/create_activity_title"
             android:parentActivityName=".activity.MainActivity" />

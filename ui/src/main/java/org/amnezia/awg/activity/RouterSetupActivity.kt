@@ -1,0 +1,340 @@
+package org.amnezia.awg.activity
+
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.os.Bundle
+import android.text.InputType
+import android.view.View
+import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.amnezia.awg.router.LocalDiscovery
+import org.amnezia.awg.router.RouterDetector
+import org.amnezia.awg.router.RouterProfileStore
+import org.amnezia.awg.router.RouterProvisioner
+import org.amnezia.awg.router.SshTransport
+import org.amnezia.awg.router.core.LinuxRouterPlan
+import org.amnezia.awg.router.core.ProvisioningEngine
+import org.amnezia.awg.router.core.RouterInfo
+import org.amnezia.awg.router.core.RouterProfile
+import org.amnezia.awg.router.core.SupportLevel
+import org.amnezia.awg.util.GoloAiAccount
+
+/**
+ * Локальное сопряжение роутера: найти шлюз, войти по SSH, определить платформу,
+ * создать пир на сервере, применить туннель (если платформа позволяет) и сохранить профиль.
+ */
+class RouterSetupActivity : SiteBaseActivity() {
+
+    private lateinit var nameField: EditText
+    private lateinit var hostField: EditText
+    private lateinit var portField: EditText
+    private lateinit var userField: EditText
+    private lateinit var passField: EditText
+    private lateinit var keepFullCheck: CheckBox
+    private lateinit var autoCheck: CheckBox
+    private lateinit var statusText: TextView
+    private lateinit var configText: TextView
+    private lateinit var configCard: LinearLayout
+    private lateinit var detectButton: View
+    private lateinit var provisionButton: View
+
+    private var detected: RouterInfo? = null
+    private var hostKey: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        title = "Подключение роутера"
+        if (!requireLogin()) return
+        setContentView(buildContent())
+        prefillGateway()
+    }
+
+    private fun buildContent(): View {
+        val scroll = pageScroll()
+        val content = scroll.getChildAt(0) as LinearLayout
+        content.addView(headerCard("Подключение роутера", "Локально по SSH, доступ — из любой сети"))
+
+        content.addView(sectionTitle("РОУТЕР В ВАШЕЙ СЕТИ"))
+        val card = cardLayout()
+        nameField = field("Название (например, Дом)", InputType.TYPE_CLASS_TEXT)
+        nameField.setText("Роутер")
+        hostField = field("IP роутера в локальной сети", InputType.TYPE_CLASS_TEXT)
+        portField = field("Порт SSH", InputType.TYPE_CLASS_NUMBER)
+        portField.setText("22")
+        userField = field("Логин администратора", InputType.TYPE_CLASS_TEXT)
+        userField.setText("root")
+        passField = field("Пароль", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        card.addView(nameField)
+        card.addView(hostField)
+        card.addView(portField)
+        card.addView(userField)
+        card.addView(passField)
+
+        detectButton = primaryButton(View.generateViewId(), "Найти шлюз и проверить роутер") {
+            detectRouter()
+        }
+        card.addView(detectButton)
+        content.addView(card)
+
+        content.addView(sectionTitle("ПАРАМЕТРЫ ПОДКЛЮЧЕНИЯ"))
+        val options = cardLayout()
+        keepFullCheck = CheckBox(this).apply {
+            text = "Весь трафик роутера через VPN (по умолчанию — только туннельная подсеть)"
+            textSize = 13f
+            setTextColor(pal.textPrimary)
+            buttonTintList = ColorStateList.valueOf(pal.accent)
+        }
+        autoCheck = CheckBox(this).apply {
+            text = "Применить настройки на роутере по SSH (если платформа поддерживается)"
+            textSize = 13f
+            setTextColor(pal.textPrimary)
+            buttonTintList = ColorStateList.valueOf(pal.accent)
+            isChecked = true
+        }
+        options.addView(keepFullCheck)
+        options.addView(autoCheck)
+        content.addView(options)
+
+        content.addView(sectionTitle("СТАТУС"))
+        val statusCard = cardLayout()
+        statusText = textView("Роутер ещё не проверен.", 12f, pal.textSecondary).apply {
+            setTextIsSelectable(true)
+        }
+        statusCard.addView(statusText)
+        provisionButton = primaryButton(View.generateViewId(), "Создать VPN-доступ и настроить") {
+            provisionRouter()
+        }
+        provisionButton.isEnabled = false
+        provisionButton.alpha = 0.5f
+        statusCard.addView(provisionButton)
+        content.addView(statusCard)
+
+        configCard = cardLayout()
+        configCard.visibility = View.GONE
+        configCard.addView(textView("КОНФИГ ДЛЯ РОУТЕРА", 12f, pal.textSecondary, bold = true))
+        configCard.addView(textView(
+            "Скопируйте или сохраните конфиг и импортируйте его в веб-интерфейсе роутера " +
+                "в раздел WireGuard/AmneziaWG (или примените вручную по SSH).",
+            12f,
+            pal.textSecondary
+        ))
+        configText = TextView(this).apply {
+            textSize = 11f
+            setTextColor(pal.textPrimary)
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = pill(pal.bg)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        configCard.addView(configText)
+        content.addView(configCard)
+        return scroll
+    }
+
+    private fun prefillGateway() {
+        lifecycleScope.launch {
+            val gateway = withContext(Dispatchers.IO) { LocalDiscovery.defaultGateway(this@RouterSetupActivity) }
+            if (!gateway.isNullOrEmpty() && hostField.text.isNullOrEmpty()) {
+                hostField.setText(gateway)
+            }
+        }
+    }
+
+    private fun appendStatus(line: String) {
+        val current = statusText.text.toString()
+        val next = if (current == "Роутер ещё не проверен.") line else "$current\n$line"
+        statusText.text = next
+    }
+
+    private fun sshTransport(): SshTransport = SshTransport(
+        host = hostField.text.toString().trim(),
+        port = portField.text.toString().trim().toIntOrNull() ?: 22,
+        username = userField.text.toString().trim(),
+        password = passField.text.toString(),
+        expectedHostKey = hostKey,
+    )
+
+    private fun detectRouter() {
+        val host = hostField.text.toString().trim()
+        if (host.isEmpty()) {
+            Toast.makeText(this, "Укажите IP роутера", Toast.LENGTH_SHORT).show()
+            return
+        }
+        detectButton.isEnabled = false
+        provisionButton.isEnabled = false
+        provisionButton.alpha = 0.5f
+        statusText.text = "Проверяем роутер $host..."
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val open = LocalDiscovery.openPorts(host)
+                    val transport = sshTransport()
+                    try {
+                        transport.connect()
+                        val key = transport.hostKeyFingerprint
+                        val info = RouterDetector.detect(transport)
+                        Triple(info, key, open)
+                    } finally {
+                        transport.close()
+                    }
+                }
+            }
+            detectButton.isEnabled = true
+            result.onSuccess { (info, key, open) ->
+                detected = info
+                hostKey = key
+                val lines = StringBuilder()
+                lines.appendLine("Открытые порты: ${open.joinToString(", ").ifEmpty { "нет" }}")
+                lines.appendLine("Платформа: ${info.platform.label}${if (info.model.isNotEmpty()) " · ${info.model}" else ""}")
+                if (info.osVersion.isNotEmpty()) lines.appendLine("Версия: ${info.osVersion}")
+                if (info.architecture.isNotEmpty()) lines.appendLine("Архитектура: ${info.architecture}")
+                lines.appendLine("Уровень поддержки: ${info.capabilities.supportLevel.label}")
+                lines.append("AmneziaWG: ${yesNo(info.capabilities.hasAwg || info.capabilities.hasAwgQuick)} · " +
+                    "WireGuard: ${yesNo(info.capabilities.hasWireguard)} · " +
+                    "opkg: ${yesNo(info.capabilities.hasPackageManager)}")
+                statusText.text = lines.toString().trimEnd()
+                provisionButton.isEnabled = true
+                provisionButton.alpha = 1f
+            }.onFailure { error ->
+                detected = null
+                statusText.text = "Не удалось проверить роутер: ${describe(error)}"
+            }
+        }
+    }
+
+    private fun provisionRouter() {
+        val info = detected ?: return
+        if (GoloAiAccount.getToken(this).isNullOrEmpty()) {
+            Toast.makeText(this, "Сначала войдите в аккаунт", Toast.LENGTH_SHORT).show()
+            return
+        }
+        provisionButton.isEnabled = false
+        provisionButton.alpha = 0.5f
+        val name = nameField.text.toString().trim().ifEmpty { "Роутер" }
+        val keepFull = keepFullCheck.isChecked
+        val autoApply = autoCheck.isChecked && info.capabilities.canAutoConfigure
+
+        lifecycleScope.launch {
+            val log = StringBuilder(statusText.text.toString())
+            fun add(line: String) {
+                runOnUiThread {
+                    log.append('\n').append(line)
+                    statusText.text = log.toString()
+                }
+            }
+            var peer: RouterProvisioner.PeerAccess? = null
+            var tunnelIp = ""
+            var autoConfigured = false
+            var failure: String? = null
+
+            withContext(Dispatchers.IO) {
+                try {
+                    add("Создаём пир на сервере...")
+                    peer = RouterProvisioner.createPeer(this@RouterSetupActivity, name)
+                    val rewritten = RouterProvisioner.prepareRouterConfig(peer!!.config, keepFull)
+                    tunnelIp = rewritten.tunnelIp.ifEmpty { peer!!.address }
+                    if (autoApply && rewritten.tunnelCidr.isNotEmpty()) {
+                        val iface = LinuxRouterPlan.sanitizeInterfaceName(
+                            "awg_" + tunnelIp.substringAfterLast('.').ifEmpty { "router" }
+                        )
+                        val plan = LinuxRouterPlan.build(iface, rewritten.config, info.capabilities)
+                        if (plan != null) {
+                            add("Применяем настройку на роутере ($iface)...")
+                            val transport = sshTransport()
+                            try {
+                                transport.connect()
+                                val result = ProvisioningEngine.apply(transport, plan) { outcome ->
+                                    add("• ${outcome.step.title}: ${outcome.status.name}")
+                                }
+                                if (result.ok) {
+                                    autoConfigured = true
+                                    add("Туннель настроен на роутере.")
+                                } else {
+                                    failure = result.error ?: "ошибка применения плана"
+                                    add("Ошибка применения: ${result.error.orEmpty()}" +
+                                        if (result.rolledBack) " (изменения откачены)" else " (откат неполный)")
+                                }
+                            } finally {
+                                transport.close()
+                            }
+                        } else {
+                            add("План не построен: платформа не поддерживает автоматическую настройку.")
+                        }
+                    }
+                } catch (e: Throwable) {
+                    failure = describe(e)
+                }
+            }
+
+            val access = peer
+            if (access == null) {
+                statusText.text = log.toString() + "\nНе удалось создать VPN-доступ: ${failure.orEmpty()}"
+                provisionButton.isEnabled = true
+                provisionButton.alpha = 1f
+                return@launch
+            }
+
+            val rewritten = RouterProvisioner.prepareRouterConfig(access.config, keepFull)
+            val iface = LinuxRouterPlan.sanitizeInterfaceName("awg_" + tunnelIp.substringAfterLast('.').ifEmpty { "router" })
+
+            val profile = RouterProfile(
+                id = RouterProfileStore.newId(),
+                name = name,
+                host = hostField.text.toString().trim(),
+                port = portField.text.toString().trim().toIntOrNull() ?: 22,
+                username = userField.text.toString().trim(),
+                password = passField.text.toString(),
+                platform = info.platform,
+                model = info.model,
+                osVersion = info.osVersion,
+                hostKey = hostKey.orEmpty(),
+                supportLevel = if (autoConfigured) SupportLevel.FULL else info.capabilities.supportLevel,
+                tunnelInterface = iface,
+                tunnelIp = tunnelIp,
+                peerName = access.name,
+                peerPublicKey = access.publicKey,
+                config = rewritten.config,
+                autoConfigured = autoConfigured,
+                createdAt = System.currentTimeMillis(),
+            )
+            RouterProfileStore.save(this@RouterSetupActivity, profile)
+
+            configText.text = rewritten.config
+            configCard.visibility = View.VISIBLE
+            val summary = buildString {
+                append(log.toString())
+                append("\n\nГотово. Пир: ${access.name}")
+                if (tunnelIp.isNotEmpty()) append("\nТуннельный IP роутера: $tunnelIp")
+                append("\nПрофиль сохранён в разделе «Роутеры».")
+                append(
+                    if (autoConfigured) {
+                        "\nВключите туннель в приложении и откройте http://$tunnelIp — это веб-интерфейс роутера из любой сети."
+                    } else {
+                        "\nАвтонастройка не выполнялась: импортируйте конфиг ниже в роутер вручную."
+                    }
+                )
+            }
+            statusText.text = summary
+            provisionButton.isEnabled = true
+            provisionButton.alpha = 1f
+        }
+    }
+
+    private fun yesNo(value: Boolean): String = if (value) "да" else "нет"
+
+    private fun describe(error: Throwable): String =
+        error.message ?: error::class.simpleName ?: "неизвестная ошибка"
+}

@@ -147,6 +147,7 @@ class AccountActivity : SiteBaseActivity() {
         }
         if (GoloAiAccount.hasPermission(this, "vms:access")) entries.add("Видеонаблюдение" to VmsActivity::class.java)
         if (GoloAiAccount.hasPermission(this, "payments:manage")) entries.add("Payments" to PaymentsActivity::class.java)
+        entries.add("Роутеры" to RoutersActivity::class.java)
 
         if (entries.isEmpty()) {
             sectionsContainer.addView(textView("Дополнительные разделы недоступны для вашей роли.", 12f, pal.textSecondary))
