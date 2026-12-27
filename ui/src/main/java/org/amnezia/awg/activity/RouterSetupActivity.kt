@@ -24,6 +24,7 @@ import org.amnezia.awg.router.RouterProfileStore
 import org.amnezia.awg.router.RouterProvisioner
 import org.amnezia.awg.router.SshTransport
 import org.amnezia.awg.router.core.CommandResult
+import org.amnezia.awg.router.core.KeeneticCli
 import org.amnezia.awg.router.core.LinuxRouterPlan
 import org.amnezia.awg.router.core.ProvisioningEngine
 import org.amnezia.awg.router.core.RouterInfo
@@ -170,12 +171,13 @@ class RouterSetupActivity : SiteBaseActivity() {
         statusText.text = next
     }
 
-    private fun sshTransport(): SshTransport = SshTransport(
+    private fun sshTransport(commandTimeoutMs: Int = 30_000): SshTransport = SshTransport(
         host = hostField.text.toString().trim(),
         port = portField.text.toString().trim().toIntOrNull() ?: 22,
         username = userField.text.toString().trim(),
         password = passField.text.toString(),
         expectedHostKey = hostKey,
+        commandTimeoutMs = commandTimeoutMs,
     )
 
     private fun detectRouter() {
@@ -364,15 +366,25 @@ class RouterSetupActivity : SiteBaseActivity() {
         cliProbeButton.isEnabled = false
         appendStatus("Читаем CLI Keenetic (только чтение)...")
         lifecycleScope.launch {
-            val output = withContext(Dispatchers.IO) {
-                val transport = sshTransport()
+            val report = withContext(Dispatchers.IO) {
+                val transport = sshTransport(commandTimeoutMs = 10_000)
                 try {
                     transport.connect()
-                    listOf("show version", "components list", "show interface").joinToString("\n\n") { cmd ->
-                        val result = runCatching { transport.run(cmd) }.getOrElse { error ->
+                    val results = KeeneticCli.DIAGNOSTIC_COMMANDS.map { cmd ->
+                        cmd to runCatching { transport.run(cmd) }.getOrElse { error ->
                             CommandResult(-1, "", error.message.orEmpty())
                         }
-                        "$ $cmd\n" + result.text.trim().take(1500)
+                    }
+                    val components = KeeneticCli.componentsFromVersion(
+                        results.firstOrNull { it.first == "show version" }?.second?.stdout.orEmpty()
+                    )
+                    buildString {
+                        appendLine("Компонентов в show version: ${components.size}")
+                        appendLine("WireGuard-компонент: " +
+                            if (KeeneticCli.wireguardComponentPresent(components)) "есть" else "нет")
+                        appendLine("opkg: " + if (KeeneticCli.hasComponent(components, "opkg")) "есть" else "нет")
+                        appendLine()
+                        append(KeeneticCli.formatDiagnostics(results))
                     }
                 } catch (e: Throwable) {
                     "Ошибка SSH: ${describe(e)}"
@@ -381,9 +393,9 @@ class RouterSetupActivity : SiteBaseActivity() {
                 }
             }
             cliProbeButton.isEnabled = true
-            statusText.text = output.trim()
+            statusText.text = report
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            clipboard?.setPrimaryClip(ClipData.newPlainText("keenetic-cli", output))
+            clipboard?.setPrimaryClip(ClipData.newPlainText("keenetic-cli", report))
             Toast.makeText(this@RouterSetupActivity, "Диагностика скопирована в буфер обмена", Toast.LENGTH_SHORT).show()
         }
     }
