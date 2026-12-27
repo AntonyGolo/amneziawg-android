@@ -23,7 +23,9 @@ import org.amnezia.awg.router.SshTransport
 import org.amnezia.awg.router.core.LinuxRouterPlan
 import org.amnezia.awg.router.core.ProvisioningEngine
 import org.amnezia.awg.router.core.RouterInfo
+import org.amnezia.awg.router.core.RouterPlatform
 import org.amnezia.awg.router.core.RouterProfile
+import org.amnezia.awg.router.core.ServerErrors
 import org.amnezia.awg.router.core.SupportLevel
 import org.amnezia.awg.util.GoloAiAccount
 
@@ -205,6 +207,13 @@ class RouterSetupActivity : SiteBaseActivity() {
                 lines.append("AmneziaWG: ${yesNo(info.capabilities.hasAwg || info.capabilities.hasAwgQuick)} · " +
                     "WireGuard: ${yesNo(info.capabilities.hasWireguard)} · " +
                     "opkg: ${yesNo(info.capabilities.hasPackageManager)}")
+                if (info.platform == RouterPlatform.UNKNOWN) {
+                    lines.appendLine()
+                    lines.appendLine("Роутер ответил по SSH, но ни одна из известных команд (uname, show version, " +
+                        "/system resource print) не дала ожидаемого ответа.")
+                    if (info.diagnostics.isNotEmpty()) lines.appendLine("Ответы роутера:\n${info.diagnostics}")
+                    lines.append("Можно продолжить: создать VPN-доступ и импортировать готовый конфиг в веб-интерфейсе роутера вручную.")
+                }
                 statusText.text = lines.toString().trimEnd()
                 provisionButton.isEnabled = true
                 provisionButton.alpha = 1f
@@ -336,5 +345,5 @@ class RouterSetupActivity : SiteBaseActivity() {
     private fun yesNo(value: Boolean): String = if (value) "да" else "нет"
 
     private fun describe(error: Throwable): String =
-        error.message ?: error::class.simpleName ?: "неизвестная ошибка"
+        ServerErrors.friendly(error.message ?: error::class.simpleName ?: "неизвестная ошибка")
 }

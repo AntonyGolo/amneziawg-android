@@ -121,12 +121,14 @@ echo $MARKER_END
         return ""
     }
 
-    /** Keenetic: `show version` возвращает строку с версией NDMS. */
+    /** Keenetic: `show version` возвращает строки с KeeneticOS/NDMS. */
     fun classifyKeenetic(output: String): RouterInfo? {
         val lower = output.lowercase()
         if (!lower.contains("ndms") && !lower.contains("keenetic")) return null
-        val version = Regex("""(?i)ndms\s+v?(\S+)""").find(output)?.groupValues?.getOrNull(1).orEmpty()
-        val model = Regex("""(?i)(?:device|model|hw):\s*(\S+)""").find(output)?.groupValues?.getOrNull(1).orEmpty()
+        val version = Regex("""(?i)(?:keeneticos|ndms)[\s:]+(?:version[\s:]+)?v?(\d[\w.\-]*)""")
+            .find(output)?.groupValues?.getOrNull(1).orEmpty()
+        val model = Regex("""(?i)(?:device|model|hw)[\s:]+([^\n]+)""")
+            .find(output)?.groupValues?.getOrNull(1)?.trim()?.take(60).orEmpty()
         return RouterInfo(
             platform = RouterPlatform.KEENETIC,
             model = model,

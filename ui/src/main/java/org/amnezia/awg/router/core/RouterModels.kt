@@ -60,6 +60,8 @@ data class RouterInfo(
     val architecture: String = "",
     val hostname: String = "",
     val capabilities: RouterCapabilities = RouterCapabilities(),
+    /** Короткий след зондирования: что ответил роутер на пробные команды (для диагностики). */
+    val diagnostics: String = "",
 )
 
 /**

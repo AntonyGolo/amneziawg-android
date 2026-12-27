@@ -84,6 +84,21 @@ no:uci
     }
 
     @Test
+    fun parsesKeeneticVersionAndModel() {
+        val output = """
+            KeeneticOS 4.2.1
+            
+              device: Giga (KN-1010)
+              ndms: 4.2.1
+        """.trimIndent()
+        val info = RouterProbe.classifyKeenetic(output)
+        assertNotNull(info)
+        assertEquals("4.2.1", info?.osVersion)
+        assertEquals("Giga (KN-1010)", info?.model)
+        assertEquals(SupportLevel.GENERIC, info?.capabilities?.supportLevel)
+    }
+
+    @Test
     fun recognisesRouterOs() {
         val info = RouterProbe.classifyRouterOs(
             "uptime: 1h\nversion: 7.14.3 (stable)\nboard-name: RB5009UG+S+\nplatform: MikroTik\narchitecture-name: arm64"
