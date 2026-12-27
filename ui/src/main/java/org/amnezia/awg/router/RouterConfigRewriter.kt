@@ -5,7 +5,9 @@ package org.amnezia.awg.router.core
  *
  * Панель отдаёт клиентский конфиг с `AllowedIPs = 0.0.0.0/0` (весь трафик в туннель).
  * Роутеру по умолчанию нужен только доступ к туннельной подсети, иначе весь домашний
- * трафик уйдёт через VPN. Параметры обфускации (`Jc`, `Jmin`, ..., `I1`) не трогаем —
+ * трафик уйдёт через VPN. Через [extraAllowedIps] добавляются подсети, до которых роутеру
+ * нужно достучаться через туннель (например, пул клиентов основного awg0, чтобы роутер
+ * мог отвечать телефонам). Параметры обфускации (`Jc`, `Jmin`, ..., `I1`) не трогаем —
  * регистр ключей важен для AmneziaWG.
  */
 object RouterConfigRewriter {
@@ -16,10 +18,18 @@ object RouterConfigRewriter {
         val changed: Boolean,
     )
 
-    fun forRouter(raw: String, keepFullTunnel: Boolean = false): Result {
+    fun forRouter(
+        raw: String,
+        keepFullTunnel: Boolean = false,
+        extraAllowedIps: List<String> = emptyList(),
+    ): Result {
         val lines = raw.replace("\r\n", "\n").split("\n").toMutableList()
         val tunnelIp = findTunnelIp(lines)
         val tunnelCidr = if (tunnelIp.isNotEmpty()) subnetOf(tunnelIp) else ""
+        val allowedIpsValue = (listOf(tunnelCidr) + extraAllowedIps)
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .joinToString(", ")
         var changed = false
         var hasKeepalive = false
         var peerSection = false
@@ -46,18 +56,18 @@ object RouterConfigRewriter {
                 allowedIpsReplaced = true
                 continue
             }
-            if (peerSection && tunnelCidr.isNotEmpty() && !allowedIpsReplaced) {
-                val replacement = "AllowedIPs = $tunnelCidr"
+            if (peerSection && allowedIpsValue.isNotEmpty() && !allowedIpsReplaced) {
+                val replacement = "AllowedIPs = $allowedIpsValue"
                 if (trimmed != replacement) changed = true
                 lines[index] = replacement
                 allowedIpsReplaced = true
             }
         }
 
-        if (!allowedIpsReplaced && tunnelCidr.isNotEmpty() && !keepFullTunnel) {
+        if (!allowedIpsReplaced && allowedIpsValue.isNotEmpty() && !keepFullTunnel) {
             val peerIndex = lines.indexOfFirst { it.trim().equals("[Peer]", ignoreCase = true) }
             if (peerIndex >= 0) {
-                lines.add(peerIndex + 1, "AllowedIPs = $tunnelCidr")
+                lines.add(peerIndex + 1, "AllowedIPs = $allowedIpsValue")
                 changed = true
                 allowedIpsReplaced = true
             }

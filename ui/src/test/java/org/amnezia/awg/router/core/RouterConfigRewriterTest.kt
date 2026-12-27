@@ -38,6 +38,16 @@ class RouterConfigRewriterTest {
     }
 
     @Test
+    fun addsExtraTunnelSubnetsForRouterSideRouting() {
+        val result = RouterConfigRewriter.forRouter(
+            clientConfig,
+            extraAllowedIps = listOf("172.16.17.0/24", "10.0.0.0/24"),
+        )
+        assertTrue(result.config.contains("AllowedIPs = 172.16.17.0/24, 10.0.0.0/24"))
+        assertFalse(result.config.contains("0.0.0.0/0"))
+    }
+
+    @Test
     fun keepsObfuscationCaseUntouched() {
         val result = RouterConfigRewriter.forRouter(clientConfig)
         for (line in listOf("Jc = 5", "Jmin = 10", "Jmax = 50", "S1 = 30", "H1 = 123456", "I1 = <b 0x01>")) {

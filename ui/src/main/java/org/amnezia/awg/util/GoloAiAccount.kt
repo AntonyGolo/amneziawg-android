@@ -343,6 +343,12 @@ object GoloAiAccount {
             .put("health", health)
     }
 
+    fun fetchVpnInterfaces(context: Context): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        return getJson("$base$VPN_PANEL/interfaces", token)
+    }
+
     fun createPeer(context: Context, name: String, interfaceName: String, limitGb: Double, profile: String): JSONObject {
         val base = getServerUrl(context)
         val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")

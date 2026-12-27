@@ -1,5 +1,8 @@
 package org.amnezia.awg.activity
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
@@ -20,6 +23,7 @@ import org.amnezia.awg.router.RouterDetector
 import org.amnezia.awg.router.RouterProfileStore
 import org.amnezia.awg.router.RouterProvisioner
 import org.amnezia.awg.router.SshTransport
+import org.amnezia.awg.router.core.CommandResult
 import org.amnezia.awg.router.core.LinuxRouterPlan
 import org.amnezia.awg.router.core.ProvisioningEngine
 import org.amnezia.awg.router.core.RouterInfo
@@ -47,6 +51,7 @@ class RouterSetupActivity : SiteBaseActivity() {
     private lateinit var configCard: LinearLayout
     private lateinit var detectButton: View
     private lateinit var provisionButton: View
+    private lateinit var cliProbeButton: View
 
     private var detected: RouterInfo? = null
     private var hostKey: String? = null
@@ -117,6 +122,11 @@ class RouterSetupActivity : SiteBaseActivity() {
         provisionButton.isEnabled = false
         provisionButton.alpha = 0.5f
         statusCard.addView(provisionButton)
+        cliProbeButton = secondaryButton(View.generateViewId(), "Диагностика CLI Keenetic (только чтение)") {
+            probeKeeneticCli()
+        }
+        cliProbeButton.visibility = View.GONE
+        statusCard.addView(cliProbeButton)
         content.addView(statusCard)
 
         configCard = cardLayout()
@@ -217,6 +227,7 @@ class RouterSetupActivity : SiteBaseActivity() {
                 statusText.text = lines.toString().trimEnd()
                 provisionButton.isEnabled = true
                 provisionButton.alpha = 1f
+                cliProbeButton.visibility = if (info.platform == RouterPlatform.KEENETIC) View.VISIBLE else View.GONE
             }.onFailure { error ->
                 detected = null
                 statusText.text = "Не удалось проверить роутер: ${describe(error)}"
@@ -252,8 +263,11 @@ class RouterSetupActivity : SiteBaseActivity() {
             withContext(Dispatchers.IO) {
                 try {
                     add("Создаём пир на сервере...")
-                    peer = RouterProvisioner.createPeer(this@RouterSetupActivity, name)
-                    val rewritten = RouterProvisioner.prepareRouterConfig(peer!!.config, keepFull)
+                    peer = RouterProvisioner.createPeer(this@RouterSetupActivity, name, info.platform)
+                    add("Интерфейс сервера: ${peer!!.interfaceName}" + if (peer!!.plainWireguard) " (обычный WireGuard, без обфускации)" else "")
+                    val rewritten = RouterProvisioner.prepareRouterConfig(
+                        peer!!.config, keepFull, peer!!.extraAllowedIps
+                    )
                     tunnelIp = rewritten.tunnelIp.ifEmpty { peer!!.address }
                     if (autoApply && rewritten.tunnelCidr.isNotEmpty()) {
                         val iface = LinuxRouterPlan.sanitizeInterfaceName(
@@ -296,7 +310,7 @@ class RouterSetupActivity : SiteBaseActivity() {
                 return@launch
             }
 
-            val rewritten = RouterProvisioner.prepareRouterConfig(access.config, keepFull)
+            val rewritten = RouterProvisioner.prepareRouterConfig(access.config, keepFull, access.extraAllowedIps)
             val iface = LinuxRouterPlan.sanitizeInterfaceName("awg_" + tunnelIp.substringAfterLast('.').ifEmpty { "router" })
 
             val profile = RouterProfile(
@@ -339,6 +353,38 @@ class RouterSetupActivity : SiteBaseActivity() {
             statusText.text = summary
             provisionButton.isEnabled = true
             provisionButton.alpha = 1f
+        }
+    }
+
+    /**
+     * Только чтение: узнаём, что умеет CLI Keenetic (версия, компоненты, интерфейсы),
+     * чтобы автоматическая настройка опиралась на реальные команды, а не на догадки.
+     */
+    private fun probeKeeneticCli() {
+        cliProbeButton.isEnabled = false
+        appendStatus("Читаем CLI Keenetic (только чтение)...")
+        lifecycleScope.launch {
+            val output = withContext(Dispatchers.IO) {
+                val transport = sshTransport()
+                try {
+                    transport.connect()
+                    listOf("show version", "components list", "show interface").joinToString("\n\n") { cmd ->
+                        val result = runCatching { transport.run(cmd) }.getOrElse { error ->
+                            CommandResult(-1, "", error.message.orEmpty())
+                        }
+                        "$ $cmd\n" + result.text.trim().take(1500)
+                    }
+                } catch (e: Throwable) {
+                    "Ошибка SSH: ${describe(e)}"
+                } finally {
+                    transport.close()
+                }
+            }
+            cliProbeButton.isEnabled = true
+            statusText.text = output.trim()
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            clipboard?.setPrimaryClip(ClipData.newPlainText("keenetic-cli", output))
+            Toast.makeText(this@RouterSetupActivity, "Диагностика скопирована в буфер обмена", Toast.LENGTH_SHORT).show()
         }
     }
 
