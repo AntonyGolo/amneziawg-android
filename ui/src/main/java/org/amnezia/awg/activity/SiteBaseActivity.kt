@@ -37,7 +37,7 @@ import java.util.TimeZone
 
 /**
  * Common base for all site pages: GOLOAi palette, shared view builders and the
- * overflow menu (three dots) that navigates between the site sections.
+ * single app menu (MenuSheet) that navigates between the sections.
  */
 abstract class SiteBaseActivity : AppCompatActivity() {
 
@@ -51,23 +51,13 @@ abstract class SiteBaseActivity : AppCompatActivity() {
 
     protected fun hasSession(): Boolean = !GoloAiAccount.getToken(this).isNullOrEmpty()
 
-    // ---- overflow menu ----
+    // ---- единое меню (MenuSheet) ----
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         if (!hasSession()) return false
-        menu.add(Menu.NONE, MENU_MAIN, 0, "Main")
-        if (GoloAiAccount.hasPermission(this, "dashboard:view")) menu.add(Menu.NONE, MENU_DASHBOARD, 1, "Dashboard")
-        if (GoloAiAccount.hasPermission(this, "device:view")) menu.add(Menu.NONE, MENU_DEVICES, 2, "Devices")
-        if (GoloAiAccount.hasPermission(this, "users:manage")) menu.add(Menu.NONE, MENU_USERS, 3, "Users")
-        if (GoloAiAccount.hasPermission(this, "builder:access")) menu.add(Menu.NONE, MENU_BUILDER, 4, "Builder")
-        if (GoloAiAccount.hasPermission(this, "settings:view")) menu.add(Menu.NONE, MENU_SETTINGS, 5, "Settings")
-        if (GoloAiAccount.hasPermission(this, "logs:view")) menu.add(Menu.NONE, MENU_LOGS, 6, "Logs")
-        if (GoloAiAccount.hasPermission(this, "vpn:access") || GoloAiAccount.hasPermission(this, "vpn:keys")) {
-            menu.add(Menu.NONE, MENU_VPN, 7, "VPN Panel")
-        }
-        menu.add(Menu.NONE, MENU_ROUTERS, 10, "Роутеры")
-        if (GoloAiAccount.hasPermission(this, "vms:access")) menu.add(Menu.NONE, MENU_VMS, 8, "Видеонаблюдение")
-        if (GoloAiAccount.hasPermission(this, "payments:manage")) menu.add(Menu.NONE, MENU_PAYMENTS, 9, "Payments")
+        menu.add(Menu.NONE, MENU_SHEET, 0, "Меню")
+            .setIcon(R.drawable.ic_menu_grid)
+            .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         return true
     }
 
@@ -77,57 +67,12 @@ abstract class SiteBaseActivity : AppCompatActivity() {
                 finish()
                 true
             }
-            MENU_MAIN -> {
-                navigate(MainActivity::class.java)
-                true
-            }
-            MENU_DASHBOARD -> {
-                navigate(DashboardActivity::class.java)
-                true
-            }
-            MENU_DEVICES -> {
-                navigate(DevicesActivity::class.java)
-                true
-            }
-            MENU_USERS -> {
-                navigate(UsersActivity::class.java)
-                true
-            }
-            MENU_BUILDER -> {
-                navigate(BuilderActivity::class.java)
-                true
-            }
-            MENU_SETTINGS -> {
-                navigate(SiteSettingsActivity::class.java)
-                true
-            }
-            MENU_LOGS -> {
-                navigate(LogsActivity::class.java)
-                true
-            }
-            MENU_VPN -> {
-                navigate(VpnPanelActivity::class.java)
-                true
-            }
-            MENU_ROUTERS -> {
-                navigate(RoutersActivity::class.java)
-                true
-            }
-            MENU_VMS -> {
-                navigate(VmsActivity::class.java)
-                true
-            }
-            MENU_PAYMENTS -> {
-                navigate(PaymentsActivity::class.java)
+            MENU_SHEET -> {
+                MenuSheet.show(this)
                 true
             }
             else -> super.onOptionsItemSelected(item)
         }
-    }
-
-    private fun navigate(target: Class<*>) {
-        if (target.isInstance(this)) return
-        startActivity(Intent(this, target))
     }
 
     protected fun requireLogin(): Boolean {
@@ -473,16 +418,6 @@ abstract class SiteBaseActivity : AppCompatActivity() {
     }
 
     companion object {
-        const val MENU_MAIN = 2001
-        const val MENU_DASHBOARD = 2002
-        const val MENU_DEVICES = 2003
-        const val MENU_USERS = 2004
-        const val MENU_BUILDER = 2005
-        const val MENU_SETTINGS = 2006
-        const val MENU_LOGS = 2007
-        const val MENU_VPN = 2008
-        const val MENU_VMS = 2009
-        const val MENU_PAYMENTS = 2010
-        const val MENU_ROUTERS = 2011
+        const val MENU_SHEET = 2001
     }
 }

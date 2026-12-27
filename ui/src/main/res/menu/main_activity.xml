@@ -2,28 +2,9 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
-        android:id="@+id/menu_routers"
-        android:icon="@drawable/ic_router"
-        android:orderInCategory="875"
-        android:title="Роутеры"
-        app:showAsAction="never" />
-    <item
-        android:id="@+id/menu_plans"
-        android:icon="@drawable/ic_plans"
-        android:orderInCategory="850"
-        android:title="Тарифы"
-        app:showAsAction="ifRoom" />
-    <item
-        android:id="@+id/menu_account"
-        android:icon="@drawable/ic_account"
-        android:orderInCategory="900"
-        android:title="Аккаунт"
-        app:showAsAction="always" />
-    <item
-        android:id="@+id/menu_settings"
-        android:alphabeticShortcut="s"
-        android:icon="@drawable/ic_settings"
-        android:orderInCategory="1000"
-        android:title="@string/settings"
+        android:id="@+id/menu_sheet"
+        android:icon="@drawable/ic_menu_grid"
+        android:orderInCategory="100"
+        android:title="Меню"
         app:showAsAction="always" />
 </menu>

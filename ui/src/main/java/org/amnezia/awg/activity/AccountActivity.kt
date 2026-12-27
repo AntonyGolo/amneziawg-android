@@ -46,8 +46,6 @@ class AccountActivity : SiteBaseActivity() {
     private lateinit var statusText: TextView
     private lateinit var statusBadge: TextView
     private lateinit var twoFactorCard: LinearLayout
-    private lateinit var sectionsCard: LinearLayout
-    private lateinit var sectionsContainer: LinearLayout
 
     private var pendingChallenge: String? = null
     private var registrationEnabled = false
@@ -117,8 +115,6 @@ class AccountActivity : SiteBaseActivity() {
         regPasswordField.visibility = visibility
         registerButton.visibility = visibility
         if (!visible || emailVerifyIdentifier == null) emailVerifyCard.visibility = View.GONE
-        sectionsCard.visibility = if (visible) View.GONE else View.VISIBLE
-        if (!visible) renderSections()
         invalidateOptionsMenu()
     }
 
@@ -131,35 +127,6 @@ class AccountActivity : SiteBaseActivity() {
         loginButton.visibility = View.GONE
         registerCard.visibility = View.GONE
         emailVerifyCard.visibility = View.VISIBLE
-    }
-
-    private fun renderSections() {
-        sectionsContainer.removeAllViews()
-        val entries = ArrayList<Pair<String, Class<*>>>()
-        if (GoloAiAccount.hasPermission(this, "dashboard:view")) entries.add("Dashboard" to DashboardActivity::class.java)
-        if (GoloAiAccount.hasPermission(this, "device:view")) entries.add("Devices" to DevicesActivity::class.java)
-        if (GoloAiAccount.hasPermission(this, "users:manage")) entries.add("Users" to UsersActivity::class.java)
-        if (GoloAiAccount.hasPermission(this, "builder:access")) entries.add("Builder" to BuilderActivity::class.java)
-        if (GoloAiAccount.hasPermission(this, "settings:view")) entries.add("Settings" to SiteSettingsActivity::class.java)
-        if (GoloAiAccount.hasPermission(this, "logs:view")) entries.add("Logs" to LogsActivity::class.java)
-        if (GoloAiAccount.hasPermission(this, "vpn:access") || GoloAiAccount.hasPermission(this, "vpn:keys")) {
-            entries.add("VPN Panel" to VpnPanelActivity::class.java)
-        }
-        if (GoloAiAccount.hasPermission(this, "vms:access")) entries.add("Видеонаблюдение" to VmsActivity::class.java)
-        if (GoloAiAccount.hasPermission(this, "payments:manage")) entries.add("Payments" to PaymentsActivity::class.java)
-        entries.add("Роутеры" to RoutersActivity::class.java)
-
-        if (entries.isEmpty()) {
-            sectionsContainer.addView(textView("Дополнительные разделы недоступны для вашей роли.", 12f, pal.textSecondary))
-            return
-        }
-        for ((label, target) in entries) {
-            sectionsContainer.addView(
-                secondaryButton(View.generateViewId(), label) {
-                    startActivity(Intent(this, target))
-                }
-            )
-        }
     }
 
     private fun validateSavedSession() {
@@ -218,7 +185,7 @@ class AccountActivity : SiteBaseActivity() {
         emailVerifyIdentifier = null
         showLoginForm(false)
         pendingChallenge = null
-        refreshStatus("Разделы доступны в меню ⋮ справа вверху.")
+        refreshStatus("Все разделы доступны в меню справа вверху.")
         Toast.makeText(this, "Вход выполнен", Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK)
     }
@@ -484,18 +451,6 @@ class AccountActivity : SiteBaseActivity() {
         emailVerifyCard.addView(emailResendButton)
         content.addView(emailVerifyCard)
         animateIn(emailVerifyCard)
-
-        sectionsCard = cardLayout()
-        sectionsCard.visibility = View.GONE
-        sectionsCard.addView(textView("Разделы", 15f, pal.textPrimary, bold = true))
-        sectionsCard.addView(textView("Также доступны в меню ⋮ справа вверху", 12f, pal.textSecondary))
-        sectionsContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, 0)
-        }
-        sectionsCard.addView(sectionsContainer)
-        content.addView(sectionsCard)
-        animateIn(sectionsCard)
 
         codeField = field(
             "Код 2FA из приложения-аутентификатора",
