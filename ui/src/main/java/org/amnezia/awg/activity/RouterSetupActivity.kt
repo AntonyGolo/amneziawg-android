@@ -393,6 +393,10 @@ class RouterSetupActivity : SiteBaseActivity() {
                     val components = KeeneticCli.componentsFromVersion(
                         results.firstOrNull { it.first == "show version" }?.second?.stdout.orEmpty()
                     )
+                    val runningConfig = runCatching {
+                        transport.run("show running-config", feedPager = true).stdout
+                    }.getOrDefault("")
+                    val wireguardSections = KeeneticCli.wireguardConfigSections(runningConfig)
                     buildString {
                         appendLine("Компонентов в show version: ${components.size}")
                         appendLine("WireGuard-компонент: " +
@@ -400,6 +404,12 @@ class RouterSetupActivity : SiteBaseActivity() {
                         appendLine("opkg: " + if (KeeneticCli.hasComponent(components, "opkg")) "есть" else "нет")
                         appendLine()
                         append(KeeneticCli.formatDiagnostics(results))
+                        appendLine()
+                        appendLine()
+                        appendLine("WIREGUARD В КОНФИГУРАЦИИ (СЕКРЕТЫ СКРЫТЫ)")
+                        append(wireguardSections.ifEmpty {
+                            if (runningConfig.isBlank()) "(show running-config не вернул вывода)" else "(нет секций про wireguard)"
+                        })
                     }
                 } catch (e: Throwable) {
                     "Ошибка SSH: ${describe(e)}"

@@ -101,16 +101,24 @@ class SshTransport(
         session = created
     }
 
-    override fun run(command: String): CommandResult {
+    override fun run(command: String): CommandResult = run(command, feedPager = false)
+
+    /**
+     * [feedPager] — для длинных ответов CLI Keenetic, которые он отдаёт постранично:
+     * шлём пробелы, чтобы пейджер пролистал вывод до конца (пробел само по себе не команда).
+     */
+    fun run(command: String, feedPager: Boolean): CommandResult {
         val active = session ?: throw IllegalStateException("SSH-соединение не установлено")
         if (!active.isConnected) throw IllegalStateException("SSH-соединение закрыто")
         val channel = active.openChannel("exec") as ChannelExec
+        var feeder: Thread? = null
         try {
             channel.setCommand(command)
             val stderr = ByteArrayOutputStream()
             channel.setErrStream(stderr)
             val input = channel.inputStream
             channel.connect(commandTimeoutMs)
+            if (feedPager) feeder = startPagerFeeder(channel)
             val stdout = ByteArrayOutputStream()
             val buffer = ByteArray(4096)
             while (true) {
@@ -130,8 +138,25 @@ class SshTransport(
                 stderr = stderr.toString("UTF-8"),
             )
         } finally {
+            feeder?.interrupt()
             runCatching { channel.disconnect() }
         }
+    }
+
+    private fun startPagerFeeder(channel: ChannelExec): Thread = Thread {
+        runCatching {
+            val out = channel.outputStream
+            var sent = 0
+            while (!channel.isClosed && sent < 400) {
+                Thread.sleep(150)
+                out.write(' '.code)
+                out.flush()
+                sent++
+            }
+        }
+    }.apply {
+        isDaemon = true
+        start()
     }
 
     override fun close() {

@@ -63,4 +63,29 @@ object KeeneticCli {
 
     fun wireguardComponentPresent(components: List<String>): Boolean =
         components.any { it.contains("wireguard", ignoreCase = true) }
+
+    /**
+     * Вырезает из `show running-config` секции верхнего уровня про WireGuard
+     * (интерфейсы `interface Wireguard*` и т.п.) и маскирует секреты.
+     * Остальной конфиг (пароли PPPoE, Wi-Fi, DDNS) в отчёт не попадает.
+     */
+    fun wireguardConfigSections(runningConfig: String, limit: Int = 4000): String {
+        val lines = stripAnsi(runningConfig).replace("\r\n", "\n").split("\n")
+        val blocks = ArrayList<StringBuilder>()
+        var current: StringBuilder? = null
+        for (line in lines) {
+            val topLevel = line.isNotEmpty() && !line[0].isWhitespace()
+            if (topLevel) {
+                current = if (line.startsWith("!")) null else StringBuilder(line)
+                current?.let { blocks.add(it) }
+                continue
+            }
+            current?.append('\n')?.append(line)
+        }
+        return blocks
+            .map { it.toString() }
+            .filter { it.contains("wireguard", ignoreCase = true) }
+            .joinToString("\n\n") { SecretMask.mask(it.trimEnd()) }
+            .take(limit)
+    }
 }
