@@ -98,9 +98,6 @@ class SshTransport(
             created.disconnect()
             throw HostKeyChangedException("Ключ хоста роутера изменился.")
         }
-        if (detectedFingerprint.isEmpty()) {
-            detectedFingerprint = runCatching { HostKeyFingerprint.of(created.hostKey.key) }.getOrDefault("")
-        }
         session = created
     }
 

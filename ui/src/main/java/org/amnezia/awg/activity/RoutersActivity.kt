@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.Toast
+import org.amnezia.awg.R
 import org.amnezia.awg.router.RouterProfileStore
 import org.amnezia.awg.router.core.RouterProfile
 import org.amnezia.awg.router.core.SupportLevel
