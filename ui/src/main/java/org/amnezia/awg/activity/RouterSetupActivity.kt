@@ -3,6 +3,7 @@ package org.amnezia.awg.activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
@@ -128,6 +129,20 @@ class RouterSetupActivity : SiteBaseActivity() {
         }
         cliProbeButton.visibility = View.GONE
         statusCard.addView(cliProbeButton)
+        val statusActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
+        }
+        statusActions.addView(actionButton("Копировать статус") { copyStatus() }.apply {
+            layoutParams = actionParams(true)
+        })
+        statusActions.addView(actionButton("Поделиться") { shareStatus() }.apply {
+            layoutParams = actionParams(false)
+        })
+        statusCard.addView(statusActions)
         content.addView(statusCard)
 
         configCard = cardLayout()
@@ -398,6 +413,27 @@ class RouterSetupActivity : SiteBaseActivity() {
             clipboard?.setPrimaryClip(ClipData.newPlainText("keenetic-cli", report))
             Toast.makeText(this@RouterSetupActivity, "Диагностика скопирована в буфер обмена", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun statusReport(): String = statusText.text.toString().trim()
+
+    private fun copyStatus() {
+        val report = statusReport()
+        if (report.isEmpty()) return
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("router-status", report))
+        Toast.makeText(this, "Статус скопирован в буфер обмена", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareStatus() {
+        val report = statusReport()
+        if (report.isEmpty()) return
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Подключение роутера")
+            putExtra(Intent.EXTRA_TEXT, report)
+        }
+        startActivity(Intent.createChooser(intent, "Поделиться статусом"))
     }
 
     private fun yesNo(value: Boolean): String = if (value) "да" else "нет"

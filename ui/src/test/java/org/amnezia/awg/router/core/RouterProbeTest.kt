@@ -99,6 +99,37 @@ no:uci
     }
 
     @Test
+    fun parsesRealKeeneticShowVersion() {
+        val output = listOf(
+            "\u001B[K",
+            "          release: 5.01.C.5.0-0",
+            "          sandbox: preview",
+            "            title: 5.1.5",
+            "             arch: aarch64",
+            "              ndm: ",
+            "                exact: 0-5a4d88b767",
+            "           components: acl,base,chilli,",
+            "                       dns-tls,openvpn,opkg,opkg-kmod-audio,",
+            "                       vpnserver,wireguard,wpa-eap,",
+            "                       zerotier",
+            "     manufacturer: Keenetic Ltd.",
+            "           vendor: Keenetic",
+            "            model: WBR3000UAX (KN-4110)",
+            "\u001B[K",
+        ).joinToString("\n")
+        val info = RouterProbe.classifyKeenetic(output)
+        assertNotNull(info)
+        assertEquals(RouterPlatform.KEENETIC, info?.platform)
+        assertEquals("5.01.C.5.0-0", info?.osVersion)
+        assertEquals("WBR3000UAX (KN-4110)", info?.model)
+        assertEquals("aarch64", info?.architecture)
+        assertTrue(info?.capabilities?.hasWireguard == true)
+        assertTrue(info?.capabilities?.hasPackageManager == true)
+        assertFalse(info?.capabilities?.canAutoConfigure == true)
+        assertEquals(SupportLevel.PARTIAL, info?.capabilities?.supportLevel)
+    }
+
+    @Test
     fun recognisesRouterOs() {
         val info = RouterProbe.classifyRouterOs(
             "uptime: 1h\nversion: 7.14.3 (stable)\nboard-name: RB5009UG+S+\nplatform: MikroTik\narchitecture-name: arm64"

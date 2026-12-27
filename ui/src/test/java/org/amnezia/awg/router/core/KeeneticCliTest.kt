@@ -52,6 +52,15 @@ class KeeneticCliTest {
     }
 
     @Test
+    fun stripsAnsiEscapes() {
+        val report = KeeneticCli.formatDiagnostics(
+            listOf("show version" to CommandResult(0, "\u001B[K\n          release: 5.01.C.5.0-0\n", ""))
+        )
+        assertTrue(report.contains("release: 5.01.C.5.0-0"))
+        assertFalse(report.contains("\u001B"))
+    }
+
+    @Test
     fun emptyOutputIsMarked() {
         val report = KeeneticCli.formatDiagnostics(listOf("components list" to CommandResult(0, "", "")))
         assertEquals("$ components list\n(пусто)", report)

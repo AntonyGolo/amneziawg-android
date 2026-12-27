@@ -123,21 +123,33 @@ echo $MARKER_END
 
     /** Keenetic: `show version` возвращает строки с KeeneticOS/NDMS. */
     fun classifyKeenetic(output: String): RouterInfo? {
-        val lower = output.lowercase()
+        val clean = KeeneticCli.stripAnsi(output)
+        val lower = clean.lowercase()
         if (!lower.contains("ndms") && !lower.contains("keenetic")) return null
         val version = Regex("""(?i)(?:keeneticos|ndms)[\s:]+(?:version[\s:]+)?v?(\d[\w.\-]*)""")
-            .find(output)?.groupValues?.getOrNull(1).orEmpty()
+            .find(clean)?.groupValues?.getOrNull(1).orEmpty()
+            .ifEmpty { lineValue(clean, "release") }
         val model = Regex("""(?i)(?:device|model|hw)[\s:]+([^\n]+)""")
-            .find(output)?.groupValues?.getOrNull(1)?.trim()?.take(60).orEmpty()
+            .find(clean)?.groupValues?.getOrNull(1)?.trim()?.take(60).orEmpty()
+        val architecture = lineValue(clean, "arch")
+        val components = KeeneticCli.componentsFromVersion(clean)
         return RouterInfo(
             platform = RouterPlatform.KEENETIC,
             model = model,
             osVersion = version,
-            architecture = "",
+            architecture = architecture,
             hostname = "",
-            capabilities = RouterCapabilities(shell = true),
+            capabilities = RouterCapabilities(
+                shell = true,
+                hasWireguard = KeeneticCli.wireguardComponentPresent(components),
+                hasPackageManager = KeeneticCli.hasComponent(components, "opkg"),
+            ),
         )
     }
+
+    /** Значение строки вида `release: 5.01.C.5.0-0` из вывода `show version`. */
+    private fun lineValue(output: String, key: String): String =
+        Regex("""(?im)^\s*${Regex.escape(key)}\s*:\s*(\S+)""").find(output)?.groupValues?.getOrNull(1).orEmpty()
 
     /** MikroTik RouterOS: `/system resource print`. */
     fun classifyRouterOs(output: String): RouterInfo? {

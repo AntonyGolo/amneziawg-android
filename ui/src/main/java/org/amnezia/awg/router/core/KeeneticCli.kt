@@ -5,9 +5,15 @@ package org.amnezia.awg.router.core
  * ничего не меняет на роутере.
  */
 object KeeneticCli {
-    val DIAGNOSTIC_COMMANDS = listOf("show version", "components list", "show interface")
+    // `components list` не включаем: CLI отдаёт его постранично и обрывает с кодом 122,
+    // а полный список установленных компонентов уже есть в `show version`.
+    val DIAGNOSTIC_COMMANDS = listOf("show version", "show interface")
 
     private val SECTION_LINE = Regex("^[A-Za-z0-9_-]+:")
+    private val ANSI = Regex("\u001B\\[[0-9;?]*[A-Za-z]")
+
+    /** В выводе CLI Keenetic есть управляющие последовательности (`ESC[K`) — в отчёте они лишние. */
+    fun stripAnsi(text: String): String = ANSI.replace(text, "")
 
     fun formatDiagnostics(
         results: List<Pair<String, CommandResult>>,
@@ -20,10 +26,10 @@ object KeeneticCli {
             if (!result.ok) builder.append(" [код ").append(result.exitCode).append(']')
             builder.append('\n')
             val body = buildString {
-                append(result.stdout.trim())
+                append(stripAnsi(result.stdout).trim())
                 if (result.stderr.isNotBlank()) {
                     if (isNotEmpty()) append('\n')
-                    append("! ").append(result.stderr.trim())
+                    append("! ").append(stripAnsi(result.stderr).trim())
                 }
             }.trim()
             if (body.isEmpty()) builder.append("(пусто)")
@@ -35,7 +41,7 @@ object KeeneticCli {
 
     /** Список установленных компонентов из `show version` (секция `components:`). */
     fun componentsFromVersion(showVersion: String): List<String> {
-        val lines = showVersion.replace("\r\n", "\n").split("\n")
+        val lines = stripAnsi(showVersion).replace("\r\n", "\n").split("\n")
         val start = lines.indexOfFirst { it.trim().startsWith("components:") }
         if (start < 0) return emptyList()
         val collected = StringBuilder(lines[start].trim().substringAfter("components:"))
