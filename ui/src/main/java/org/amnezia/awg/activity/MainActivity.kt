@@ -174,6 +174,10 @@ class MainActivity : BaseActivity(), FragmentManager.OnBackStackChangedListener 
             }
             // This menu item is handled by the editor fragment.
             R.id.menu_action_save -> false
+            R.id.menu_routers -> {
+                startActivity(Intent(this, RoutersActivity::class.java))
+                true
+            }
             R.id.menu_plans -> {
                 startActivity(Intent(this, PlansActivity::class.java))
                 true
