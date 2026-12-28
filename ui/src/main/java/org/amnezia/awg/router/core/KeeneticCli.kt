@@ -1,5 +1,15 @@
 package org.amnezia.awg.router.core
 
+/** Интерфейс `interface WireguardN` из `show running-config` KeeneticOS. */
+data class KeeneticWireguardInterface(
+    val name: String,
+    val description: String = "",
+    val address: String = "",
+    val mssClamp: String = "",
+    val enabled: Boolean = false,
+    val hasPrivateKey: Boolean = false,
+)
+
 /**
  * Разбор ответов CLI KeeneticOS. Только чтение: набор команд диагностики
  * ничего не меняет на роутере.
@@ -8,6 +18,9 @@ object KeeneticCli {
     // `components list` не включаем: CLI отдаёт его постранично и обрывает с кодом 122,
     // а полный список установленных компонентов уже есть в `show version`.
     val DIAGNOSTIC_COMMANDS = listOf("show version", "show interface")
+
+    private const val WIREGUARD_INTERFACE_PREFIX = "Wireguard"
+    private val IP_ADDRESS = Regex("^ip address (\\S+) (\\S+)$")
 
     private val SECTION_LINE = Regex("^[A-Za-z0-9_-]+:")
     private val ANSI = Regex("\u001B\\[[0-9;?]*[A-Za-z]")
@@ -65,25 +78,98 @@ object KeeneticCli {
         components.any { it.contains("wireguard", ignoreCase = true) }
 
     /**
+     * Секции `interface WireguardN` из `show running-config`: имя, описание, адрес,
+     * MSS-clamp, состояние и наличие приватного ключа.
+     */
+    fun wireguardInterfaces(runningConfig: String): List<KeeneticWireguardInterface> {
+        val result = ArrayList<KeeneticWireguardInterface>()
+        for (block in topLevelBlocks(runningConfig)) {
+            val header = block.first()
+            if (!header.startsWith("interface ")) continue
+            val name = header.substringAfter("interface ").trim()
+            if (!name.startsWith(WIREGUARD_INTERFACE_PREFIX, ignoreCase = true)) continue
+            var description = ""
+            var address = ""
+            var mssClamp = ""
+            var enabled = false
+            var hasPrivateKey = false
+            for (line in block.drop(1)) {
+                val trimmed = line.trim()
+                when {
+                    trimmed.startsWith("description ") -> description = trimmed.substringAfter("description ").trim().trim('"')
+                    trimmed == "up" -> enabled = true
+                    trimmed == "down" -> enabled = false
+                    trimmed.startsWith("ip tcp adjust-mss ") -> mssClamp = trimmed.substringAfter("ip tcp adjust-mss ").trim()
+                    trimmed.contains("private-key") -> hasPrivateKey = true
+                    else -> {
+                        val match = IP_ADDRESS.find(trimmed)
+                        if (match != null) {
+                            val prefix = maskToPrefix(match.groupValues[2])
+                            address = if (prefix != null) "${match.groupValues[1]}/$prefix" else match.groupValues[1]
+                        }
+                    }
+                }
+            }
+            result.add(
+                KeeneticWireguardInterface(
+                    name = name,
+                    description = description,
+                    address = address,
+                    mssClamp = mssClamp,
+                    enabled = enabled,
+                    hasPrivateKey = hasPrivateKey,
+                )
+            )
+        }
+        return result
+    }
+
+    /** Первое свободное имя `WireguardN`, начиная с N = 0. */
+    fun nextWireguardInterfaceName(runningConfig: String): String {
+        val taken = wireguardInterfaces(runningConfig)
+            .mapNotNull { it.name.drop(WIREGUARD_INTERFACE_PREFIX.length).toIntOrNull() }
+            .toSet()
+        var index = 0
+        while (index in taken) index++
+        return "$WIREGUARD_INTERFACE_PREFIX$index"
+    }
+
+    private fun topLevelBlocks(config: String): List<List<String>> {
+        val lines = stripAnsi(config).replace("\r\n", "\n").split("\n")
+        val blocks = ArrayList<MutableList<String>>()
+        var current: MutableList<String>? = null
+        for (line in lines) {
+            val topLevel = line.isNotEmpty() && !line[0].isWhitespace()
+            if (topLevel) {
+                current = if (line.startsWith("!")) null else mutableListOf(line)
+                current?.let { blocks.add(it) }
+                continue
+            }
+            current?.add(line)
+        }
+        return blocks
+    }
+
+    private fun maskToPrefix(mask: String): Int? {
+        val parts = mask.split('.')
+        if (parts.size != 4) return null
+        var bits = 0
+        for (part in parts) {
+            val octet = part.toIntOrNull() ?: return null
+            if (octet !in 0..255) return null
+            bits += Integer.bitCount(octet)
+        }
+        return bits
+    }
+
+    /**
      * Вырезает из `show running-config` секции верхнего уровня про WireGuard
      * (интерфейсы `interface Wireguard*` и т.п.) и маскирует секреты.
      * Остальной конфиг (пароли PPPoE, Wi-Fi, DDNS) в отчёт не попадает.
      */
     fun wireguardConfigSections(runningConfig: String, limit: Int = 4000): String {
-        val lines = stripAnsi(runningConfig).replace("\r\n", "\n").split("\n")
-        val blocks = ArrayList<StringBuilder>()
-        var current: StringBuilder? = null
-        for (line in lines) {
-            val topLevel = line.isNotEmpty() && !line[0].isWhitespace()
-            if (topLevel) {
-                current = if (line.startsWith("!")) null else StringBuilder(line)
-                current?.let { blocks.add(it) }
-                continue
-            }
-            current?.append('\n')?.append(line)
-        }
-        return blocks
-            .map { it.toString() }
+        return topLevelBlocks(runningConfig)
+            .map { it.joinToString("\n") }
             .filter { it.contains("wireguard", ignoreCase = true) }
             .joinToString("\n\n") { SecretMask.mask(it.trimEnd()) }
             .take(limit)

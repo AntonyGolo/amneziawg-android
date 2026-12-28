@@ -98,6 +98,65 @@ class KeeneticCliTest {
         assertTrue(KeeneticCli.wireguardConfigSections(config).isEmpty())
     }
 
+    private val realRunningConfig = listOf(
+        "!",
+        "interface GigabitEthernet0",
+        "    ip address 192.168.10.1 255.255.255.0",
+        "!",
+        "interface Wireguard0",
+        "    security-level public",
+        "    down",
+        "!",
+        "interface Wireguard1",
+        "    description test",
+        "    security-level public",
+        "    ip address 10.10.10.1 255.255.240.0",
+        "    ip tcp adjust-mss pmtu",
+        "    up",
+        "!",
+    ).joinToString("\n")
+
+    @Test
+    fun parsesRealKeeneticWireguardInterfaces() {
+        val interfaces = KeeneticCli.wireguardInterfaces(realRunningConfig)
+        assertEquals(listOf("Wireguard0", "Wireguard1"), interfaces.map { it.name })
+
+        val first = interfaces[0]
+        assertEquals("", first.description)
+        assertEquals("", first.address)
+        assertFalse(first.enabled)
+        assertFalse(first.hasPrivateKey)
+
+        val second = interfaces[1]
+        assertEquals("test", second.description)
+        assertEquals("10.10.10.1/20", second.address)
+        assertEquals("pmtu", second.mssClamp)
+        assertTrue(second.enabled)
+    }
+
+    @Test
+    fun picksNextFreeWireguardInterfaceName() {
+        assertEquals("Wireguard2", KeeneticCli.nextWireguardInterfaceName(realRunningConfig))
+        assertEquals(
+            "Wireguard1",
+            KeeneticCli.nextWireguardInterfaceName("interface Wireguard0\n    up\n!\n")
+        )
+        assertEquals("Wireguard0", KeeneticCli.nextWireguardInterfaceName("!\ninterface Bridge0\n    up\n"))
+    }
+
+    @Test
+    fun detectsPrivateKeyInInterfaceSection() {
+        val config = listOf(
+            "interface Wireguard2",
+            "    security-level public",
+            "    wireguard private-key \"AAAA\"",
+            "    up",
+        ).joinToString("\n")
+        val iface = KeeneticCli.wireguardInterfaces(config).single()
+        assertTrue(iface.hasPrivateKey)
+        assertTrue(iface.enabled)
+    }
+
     @Test
     fun emptyOutputIsMarked() {
         val report = KeeneticCli.formatDiagnostics(listOf("components list" to CommandResult(0, "", "")))

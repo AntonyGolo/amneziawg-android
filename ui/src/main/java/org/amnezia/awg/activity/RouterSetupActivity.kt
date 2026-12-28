@@ -46,6 +46,10 @@ class RouterSetupActivity : SiteBaseActivity() {
     private lateinit var portField: EditText
     private lateinit var userField: EditText
     private lateinit var passField: EditText
+    private lateinit var sshSectionToggle: TextView
+    private lateinit var sshFieldsContainer: LinearLayout
+    private lateinit var sshUserField: EditText
+    private lateinit var sshPassField: EditText
     private lateinit var keepFullCheck: CheckBox
     private lateinit var autoCheck: CheckBox
     private lateinit var statusText: TextView
@@ -78,14 +82,31 @@ class RouterSetupActivity : SiteBaseActivity() {
         hostField = field("IP роутера в локальной сети", InputType.TYPE_CLASS_TEXT)
         portField = field("Порт SSH", InputType.TYPE_CLASS_NUMBER)
         portField.setText("22")
-        userField = field("Логин администратора", InputType.TYPE_CLASS_TEXT)
+        userField = field("Логин администратора (веб-интерфейс и SSH)", InputType.TYPE_CLASS_TEXT)
         userField.setText("root")
-        passField = field("Пароль", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        passField = field("Пароль администратора", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         card.addView(nameField)
         card.addView(hostField)
         card.addView(portField)
         card.addView(userField)
         card.addView(passField)
+
+        // У части роутеров SSH-пользователь отличается от админа веб-интерфейса —
+        // блок раскрывается, только если это действительно нужно.
+        sshSectionToggle = textView("Логин и пароль SSH отличаются от веб-интерфейса ▸", 13f, pal.accent, bold = true).apply {
+            setPadding(0, dp(10), 0, dp(2))
+            setOnClickListener { toggleSshSection() }
+        }
+        card.addView(sshSectionToggle)
+        sshFieldsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        sshUserField = field("Логин SSH", InputType.TYPE_CLASS_TEXT)
+        sshPassField = field("Пароль SSH", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        sshFieldsContainer.addView(sshUserField)
+        sshFieldsContainer.addView(sshPassField)
+        card.addView(sshFieldsContainer)
 
         detectButton = primaryButton(View.generateViewId(), "Найти шлюз и проверить роутер") {
             detectRouter()
@@ -186,11 +207,27 @@ class RouterSetupActivity : SiteBaseActivity() {
         statusText.text = next
     }
 
+    private fun toggleSshSection() {
+        val show = sshFieldsContainer.visibility != View.VISIBLE
+        sshFieldsContainer.visibility = if (show) View.VISIBLE else View.GONE
+        sshSectionToggle.text = if (show) {
+            "Логин и пароль SSH отличаются от веб-интерфейса ▾"
+        } else {
+            "Логин и пароль SSH отличаются от веб-интерфейса ▸"
+        }
+    }
+
+    private fun sshUsername(): String =
+        sshUserField.text.toString().trim().ifEmpty { userField.text.toString().trim() }
+
+    private fun sshPassword(): String =
+        sshPassField.text.toString().ifEmpty { passField.text.toString() }
+
     private fun sshTransport(commandTimeoutMs: Int = 30_000): SshTransport = SshTransport(
         host = hostField.text.toString().trim(),
         port = portField.text.toString().trim().toIntOrNull() ?: 22,
-        username = userField.text.toString().trim(),
-        password = passField.text.toString(),
+        username = sshUsername(),
+        password = sshPassword(),
         expectedHostKey = hostKey,
         commandTimeoutMs = commandTimeoutMs,
     )
@@ -335,8 +372,8 @@ class RouterSetupActivity : SiteBaseActivity() {
                 name = name,
                 host = hostField.text.toString().trim(),
                 port = portField.text.toString().trim().toIntOrNull() ?: 22,
-                username = userField.text.toString().trim(),
-                password = passField.text.toString(),
+                username = sshUsername(),
+                password = sshPassword(),
                 platform = info.platform,
                 model = info.model,
                 osVersion = info.osVersion,
