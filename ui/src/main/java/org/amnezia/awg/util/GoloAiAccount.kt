@@ -349,7 +349,14 @@ object GoloAiAccount {
         return getJson("$base$VPN_PANEL/interfaces", token)
     }
 
-    fun createPeer(context: Context, name: String, interfaceName: String, limitGb: Double, profile: String): JSONObject {
+    fun createPeer(
+        context: Context,
+        name: String,
+        interfaceName: String,
+        limitGb: Double,
+        profile: String,
+        ownerUserId: String? = null,
+    ): JSONObject {
         val base = getServerUrl(context)
         val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
         val body = JSONObject()
@@ -357,8 +364,8 @@ object GoloAiAccount {
             .put("interface", interfaceName)
             .put("limitGb", limitGb)
             .put("profile", profile)
-            .toString()
-        return requestJson("POST", "$base$VPN_PANEL/peers", token, body)
+        if (ownerUserId != null) body.put("ownerUserId", ownerUserId)
+        return requestJson("POST", "$base$VPN_PANEL/peers", token, body.toString())
     }
 
     fun renamePeer(context: Context, publicKey: String, name: String): JSONObject {

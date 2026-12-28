@@ -115,6 +115,23 @@ object KeeneticPlan {
                 )
             )
         }
+        // Keenetic использует allow-ips только для криптомаршрутизации и не создаёт по ним
+        // маршруты в таблице: подсети помимо туннельной нужны отдельными статическими маршрутами.
+        val tunnelSubnet = "${config.address.substringBeforeLast('.')}.0/${config.addressPrefix}"
+        for (cidr in config.allowedIps) {
+            if (cidr == tunnelSubnet) continue
+            val network = cidr.substringBefore('/')
+            val prefix = cidr.substringAfter('/', "24").toIntOrNull() ?: 24
+            val mask = prefixToMask(prefix)
+            steps.add(
+                step(
+                    "route-$cidr",
+                    "Статический маршрут $cidr через $interfaceName",
+                    "ip route $network $mask $interfaceName",
+                    rollback = "no ip route $network $mask",
+                )
+            )
+        }
         if (config.keepalive > 0) {
             steps.add(
                 step(
@@ -147,8 +164,8 @@ object KeeneticPlan {
         return ProvisioningPlan("Настройка WireGuard на Keenetic ($interfaceName)", steps)
     }
 
-    private fun step(id: String, title: String, command: String): PlanStep =
-        PlanStep(id = id, title = title, risk = Risk.MEDIUM, check = null, apply = command)
+    private fun step(id: String, title: String, command: String, rollback: String? = null): PlanStep =
+        PlanStep(id = id, title = title, risk = Risk.MEDIUM, check = null, apply = command, rollback = rollback)
 
     fun prefixToMask(prefix: Int): String {
         val clamped = prefix.coerceIn(0, 32)

@@ -77,12 +77,15 @@ object RouterProvisioner {
         val chosen = chooseInterface(interfaces, preferPlain)
         val interfaceName = chosen?.name ?: DEFAULT_INTERFACE
 
+        // Пир роутера — инфраструктурный ключ, как и созданный из панели: владелец `admin`,
+        // иначе синхронизация подписки отключит его вместе с пользовательскими ключами.
         val created = GoloAiAccount.createPeer(
             context = context,
             name = peerName,
             interfaceName = interfaceName,
             limitGb = 0.0,
             profile = "adult",
+            ownerUserId = "admin",
         )
         val publicKey = created.optString("publicKey")
         val configFromCreate = created.optString("config")

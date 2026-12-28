@@ -69,6 +69,13 @@ class KeeneticPlanTest {
         assertTrue(commands.contains("interface Wireguard2 wireguard peer ${config.serverPublicKey} endpoint 157.22.205.217:51820"))
         assertTrue(commands.contains("interface Wireguard2 wireguard peer ${config.serverPublicKey} allow-ips 172.16.18.0 255.255.255.0"))
         assertTrue(commands.contains("interface Wireguard2 wireguard peer ${config.serverPublicKey} allow-ips 172.16.17.0 255.255.255.0"))
+        // allow-ips не создаёт маршрут в таблице Keenetic — нужен статический маршрут, но только для чужих подсетей.
+        assertTrue(commands.contains("ip route 172.16.17.0 255.255.255.0 Wireguard2"))
+        assertFalse(commands.contains("ip route 172.16.18.0 255.255.255.0 Wireguard2"))
+        assertEquals(
+            "no ip route 172.16.17.0 255.255.255.0",
+            plan.steps.first { it.id == "route-172.16.17.0/24" }.rollback,
+        )
         assertTrue(commands.contains("interface Wireguard2 wireguard peer ${config.serverPublicKey} keepalive-interval 25"))
         assertTrue(commands.contains("interface Wireguard2 wireguard peer ${config.serverPublicKey} preshared-key ${config.presharedKey}"))
         assertTrue(commands.contains("interface Wireguard2 up"))
