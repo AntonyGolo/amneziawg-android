@@ -21,6 +21,8 @@ import org.amnezia.awg.backend.Backend
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.backend.AwgQuickBackend
 import org.amnezia.awg.configStore.FileConfigStore
+import org.amnezia.awg.lock.AppLock
+import org.amnezia.awg.lock.AppLockCallbacks
 import org.amnezia.awg.model.TunnelManager
 import org.amnezia.awg.util.NetworkState
 import org.amnezia.awg.util.NetworkType
@@ -88,6 +90,8 @@ class Application : android.app.Application() {
     override fun onCreate() {
         Log.i(TAG, USER_AGENT)
         super.onCreate()
+        AppLock.onProcessStart(this)
+        registerActivityLifecycleCallbacks(AppLockCallbacks())
         DynamicColors.applyToActivitiesIfAvailable(this)
         rootShell = RootShell(applicationContext)
         toolsInstaller = ToolsInstaller(applicationContext, rootShell)

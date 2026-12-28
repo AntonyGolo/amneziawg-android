@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import org.amnezia.awg.lock.AppLock
+import org.amnezia.awg.lock.AppLockStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -142,6 +144,8 @@ object GoloAiAccount {
             runCatching { postJson("${getServerUrl(context)}/api/auth/logout", "{}", token) }
         }
         clearToken(context)
+        AppLockStore.clear(context)
+        AppLock.reset()
     }
 
     fun registerStatus(context: Context, serverUrl: String): Boolean {

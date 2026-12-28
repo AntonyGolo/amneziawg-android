@@ -4,6 +4,7 @@
     android:installLocation="internalOnly">
 
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -90,6 +91,13 @@
             android:name=".activity.AccountActivity"
             android:label="Аккаунт"
             android:parentActivityName=".activity.MainActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.LockActivity"
+            android:label="Подтвердите вход"
+            android:excludeFromRecents="true"
+            android:theme="@style/AppTheme.NoActionBar"
             android:exported="false" />
 
         <activity

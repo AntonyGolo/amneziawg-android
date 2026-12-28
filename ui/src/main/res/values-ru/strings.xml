@@ -284,4 +284,40 @@
     <string name="import_disclaimer">Убедитесь, что вы получили файл конфигурации в надёжном источнике.\n\nОфициальные сервисы GOLOAi доступны только на сайте <a href="https://goloai.ru">goloai.ru</a>\n</string>
     <string name="tunnel_status_connected">Подключено</string>
     <string name="tunnel_status_connecting">Подключение…</string>
+
+    <!-- App lock / re-authentication -->
+    <string name="lock_title">Подтвердите вход</string>
+    <string name="lock_subtitle">Приложение заблокировано. Подтвердите личность, чтобы продолжить.</string>
+    <string name="lock_biometric">Использовать биометрию</string>
+    <string name="lock_pin_hint">PIN (4–6 цифр)</string>
+    <string name="lock_pin_button">Ввести PIN</string>
+    <string name="lock_pin_not_set">PIN приложения не установлен</string>
+    <string name="lock_forgot_pin">Забыли PIN?</string>
+    <string name="lock_relogin">Войти заново</string>
+    <string name="lock_prompt_title">Подтвердите вход</string>
+    <string name="lock_error_cancelled">Вход отменён. Подтвердите личность, чтобы продолжить.</string>
+    <string name="lock_error_biometric_failed">Ошибка биометрической аутентификации. Попробуйте ещё раз.</string>
+    <string name="lock_error_biometric_unavailable">Биометрия и блокировка экрана устройства не настроены.</string>
+    <string name="lock_no_methods">Биометрия и блокировка экрана устройства не настроены. Настройте блокировку экрана или войдите заново.</string>
+    <string name="lock_error_pin_wrong">Неверный PIN. Осталось попыток: %1$d</string>
+    <string name="lock_error_locked">Слишком много попыток. Повторите через %1$d с.</string>
+    <string name="lock_error_locked_relogin">Слишком много попыток. Ввод PIN приостановлен на %1$d с — или войдите заново.</string>
+    <string name="lock_section_title">БЕЗОПАСНОСТЬ ВХОДА</string>
+    <string name="lock_section_hint">Подтверждайте личность биометрией или PIN-кодом устройства при каждом входе в приложение. Дополнительно можно установить собственный PIN приложения.</string>
+    <string name="lock_pin_setup_button">Установить PIN</string>
+    <string name="lock_pin_change_button">Сменить PIN</string>
+    <string name="lock_pin_remove_button">Удалить PIN</string>
+    <string name="lock_lock_button">Заблокировать приложение</string>
+    <string name="lock_pin_dialog_title">PIN приложения</string>
+    <string name="lock_pin_setup_hint">PIN (4–6 цифр)</string>
+    <string name="lock_pin_repeat_hint">Повторите PIN</string>
+    <string name="lock_pin_saved">PIN приложения сохранён</string>
+    <string name="lock_pin_removed">PIN приложения удалён</string>
+    <string name="lock_pin_mismatch">PIN не совпадает</string>
+    <string name="lock_pin_err_short">PIN: минимум 4 цифры</string>
+    <string name="lock_pin_err_long">PIN: максимум 6 цифр</string>
+    <string name="lock_pin_err_digits">PIN должен состоять только из цифр</string>
+    <string name="lock_pin_err_simple">Слишком простой PIN</string>
+    <string name="lock_save">Сохранить</string>
+    <string name="lock_cancel">Отмена</string>
 </resources>

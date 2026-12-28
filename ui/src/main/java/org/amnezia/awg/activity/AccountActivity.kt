@@ -15,12 +15,17 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.amnezia.awg.Application
+import org.amnezia.awg.R
 import org.amnezia.awg.config.Config
+import org.amnezia.awg.lock.AppLock
+import org.amnezia.awg.lock.AppLockStore
+import org.amnezia.awg.lock.PinPolicy
 import org.amnezia.awg.util.GoloAiAccount
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
@@ -40,6 +45,8 @@ class AccountActivity : SiteBaseActivity() {
     private lateinit var emailVerifyButton: Button
     private lateinit var emailResendButton: Button
     private lateinit var logoutButton: Button
+    private lateinit var pinButton: Button
+    private lateinit var lockButton: Button
     private lateinit var codeField: EditText
     private lateinit var backupCodeCheck: CheckBox
     private lateinit var verifyButton: Button
@@ -84,6 +91,8 @@ class AccountActivity : SiteBaseActivity() {
             refreshStatus("Вы вышли из аккаунта")
             invalidateOptionsMenu()
         }
+        pinButton.setOnClickListener { showPinDialog() }
+        lockButton.setOnClickListener { lockApp() }
 
         lifecycleScope.launch {
             val enabled = try {
@@ -161,6 +170,85 @@ class AccountActivity : SiteBaseActivity() {
         statusBadge.setTextColor(if (logged) pal.enabledText else pal.disabledText)
         statusBadge.background = pill(if (logged) pal.enabledBg else pal.disabledBg)
         logoutButton.visibility = if (logged) View.VISIBLE else View.GONE
+        pinButton.visibility = if (logged) View.VISIBLE else View.GONE
+        lockButton.visibility = if (logged) View.VISIBLE else View.GONE
+        if (logged) {
+            pinButton.text = getString(
+                if (AppLockStore.hasPin(this)) R.string.lock_pin_change_button
+                else R.string.lock_pin_setup_button
+            )
+        }
+    }
+
+    private fun lockApp() {
+        if (!hasSavedSession()) return
+        AppLock.lock(this)
+        startActivity(Intent(this, LockActivity::class.java))
+    }
+
+    private fun showPinDialog() {
+        val hasPin = AppLockStore.hasPin(this)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val pinField = field(
+            getString(R.string.lock_pin_setup_hint),
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        )
+        val repeatField = field(
+            getString(R.string.lock_pin_repeat_hint),
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        )
+        val errorView = textView("", 12f, PIN_ERROR_COLOR).apply { visibility = View.GONE }
+        column.addView(pinField)
+        column.addView(repeatField)
+        column.addView(errorView)
+
+        val builder = AlertDialog.Builder(this)
+            .setTitle(R.string.lock_pin_dialog_title)
+            .setView(column)
+            .setNegativeButton(R.string.lock_cancel, null)
+        if (hasPin) {
+            builder.setNeutralButton(R.string.lock_pin_remove_button) { _, _ ->
+                AppLockStore.clear(this)
+                AppLock.reset()
+                pinButton.text = getString(R.string.lock_pin_setup_button)
+                Toast.makeText(this, R.string.lock_pin_removed, Toast.LENGTH_SHORT).show()
+            }
+        }
+        builder.setPositiveButton(R.string.lock_save, null)
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                val pin = pinField.text.toString()
+                val repeat = repeatField.text.toString()
+                val problem = PinPolicy.validate(pin)
+                val message = when {
+                    problem != null -> pinProblemText(problem)
+                    pin != repeat -> getString(R.string.lock_pin_mismatch)
+                    else -> null
+                }
+                if (message != null) {
+                    errorView.text = message
+                    errorView.visibility = View.VISIBLE
+                    return@setOnClickListener
+                }
+                if (AppLockStore.setPin(this, pin)) {
+                    Toast.makeText(this, R.string.lock_pin_saved, Toast.LENGTH_SHORT).show()
+                    pinButton.text = getString(R.string.lock_pin_change_button)
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun pinProblemText(problem: PinPolicy.Problem): String = when (problem) {
+        PinPolicy.Problem.TOO_SHORT -> getString(R.string.lock_pin_err_short)
+        PinPolicy.Problem.TOO_LONG -> getString(R.string.lock_pin_err_long)
+        PinPolicy.Problem.NOT_DIGITS -> getString(R.string.lock_pin_err_digits)
+        PinPolicy.Problem.TOO_SIMPLE -> getString(R.string.lock_pin_err_simple)
     }
 
     private fun serverUrl(): String = GoloAiAccount.getServerUrl(this).trim().trimEnd('/')
@@ -488,6 +576,18 @@ class AccountActivity : SiteBaseActivity() {
         content.addView(actionsCard)
         animateIn(actionsCard)
 
+        content.addView(sectionTitle(getString(R.string.lock_section_title)))
+        val securityCard = cardLayout()
+        securityCard.addView(textView(getString(R.string.lock_section_hint), 12f, pal.textSecondary))
+        pinButton = secondaryButton(VIEW_PIN, getString(R.string.lock_pin_setup_button)) { }
+        pinButton.visibility = View.GONE
+        securityCard.addView(pinButton)
+        lockButton = secondaryButton(VIEW_LOCK, getString(R.string.lock_lock_button)) { }
+        lockButton.visibility = View.GONE
+        securityCard.addView(lockButton)
+        content.addView(securityCard)
+        animateIn(securityCard)
+
         showTwoFactor(false)
         scroll.addView(content)
         return scroll
@@ -502,5 +602,8 @@ class AccountActivity : SiteBaseActivity() {
         const val VIEW_REGISTER = 1006
         const val VIEW_VERIFY_EMAIL = 1007
         const val VIEW_RESEND_CODE = 1008
+        const val VIEW_PIN = 1009
+        const val VIEW_LOCK = 1010
+        const val PIN_ERROR_COLOR = 0xFFE5484D.toInt()
     }
 }

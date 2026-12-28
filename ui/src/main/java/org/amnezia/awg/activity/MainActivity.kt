@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import org.amnezia.awg.R
 import org.amnezia.awg.fragment.TunnelDetailFragment
 import org.amnezia.awg.fragment.TunnelEditorFragment
+import org.amnezia.awg.lock.AppLock
 import org.amnezia.awg.model.ObservableTunnel
 import org.amnezia.awg.util.GoloAiUpdater
 import java.io.File
@@ -64,6 +65,11 @@ class MainActivity : BaseActivity(), FragmentManager.OnBackStackChangedListener 
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (AppLock.isLocked()) {
+            startActivity(Intent(this, LockActivity::class.java))
+            finish()
+            return
+        }
         setContentView(R.layout.main_activity)
         actionBar = supportActionBar
         isTwoPaneLayout = findViewById<View?>(R.id.master_detail_wrapper) != null
