@@ -26,8 +26,10 @@ import org.amnezia.awg.router.RouterProvisioner
 import org.amnezia.awg.router.SshTransport
 import org.amnezia.awg.router.core.CommandResult
 import org.amnezia.awg.router.core.KeeneticCli
+import org.amnezia.awg.router.core.KeeneticPlan
 import org.amnezia.awg.router.core.LinuxRouterPlan
 import org.amnezia.awg.router.core.ProvisioningEngine
+import org.amnezia.awg.router.core.ProvisioningPlan
 import org.amnezia.awg.router.core.RouterInfo
 import org.amnezia.awg.router.core.RouterPlatform
 import org.amnezia.awg.router.core.RouterProfile
@@ -267,7 +269,9 @@ class RouterSetupActivity : SiteBaseActivity() {
                 lines.appendLine("Платформа: ${info.platform.label}${if (info.model.isNotEmpty()) " · ${info.model}" else ""}")
                 if (info.osVersion.isNotEmpty()) lines.appendLine("Версия: ${info.osVersion}")
                 if (info.architecture.isNotEmpty()) lines.appendLine("Архитектура: ${info.architecture}")
-                lines.appendLine("Уровень поддержки: ${info.capabilities.supportLevel.label}")
+                val keeneticWireguard = info.platform == RouterPlatform.KEENETIC && info.capabilities.hasWireguard
+                lines.appendLine("Уровень поддержки: " +
+                    if (keeneticWireguard) SupportLevel.FULL.label else info.capabilities.supportLevel.label)
                 lines.append("AmneziaWG: ${yesNo(info.capabilities.hasAwg || info.capabilities.hasAwgQuick)} · " +
                     "WireGuard: ${yesNo(info.capabilities.hasWireguard)} · " +
                     "opkg: ${yesNo(info.capabilities.hasPackageManager)}")
@@ -299,7 +303,8 @@ class RouterSetupActivity : SiteBaseActivity() {
         provisionButton.alpha = 0.5f
         val name = nameField.text.toString().trim().ifEmpty { "Роутер" }
         val keepFull = keepFullCheck.isChecked
-        val autoApply = autoCheck.isChecked && info.capabilities.canAutoConfigure
+        val keeneticWireguard = info.platform == RouterPlatform.KEENETIC && info.capabilities.hasWireguard
+        val autoApply = autoCheck.isChecked && (info.capabilities.canAutoConfigure || keeneticWireguard)
 
         lifecycleScope.launch {
             val log = StringBuilder(statusText.text.toString())
@@ -312,6 +317,7 @@ class RouterSetupActivity : SiteBaseActivity() {
             var peer: RouterProvisioner.PeerAccess? = null
             var tunnelIp = ""
             var autoConfigured = false
+            var tunnelInterface = ""
             var failure: String? = null
 
             withContext(Dispatchers.IO) {
@@ -324,15 +330,31 @@ class RouterSetupActivity : SiteBaseActivity() {
                     )
                     tunnelIp = rewritten.tunnelIp.ifEmpty { peer!!.address }
                     if (autoApply && rewritten.tunnelCidr.isNotEmpty()) {
-                        val iface = LinuxRouterPlan.sanitizeInterfaceName(
-                            "awg_" + tunnelIp.substringAfterLast('.').ifEmpty { "router" }
-                        )
-                        val plan = LinuxRouterPlan.build(iface, rewritten.config, info.capabilities)
-                        if (plan != null) {
-                            add("Применяем настройку на роутере ($iface)...")
-                            val transport = sshTransport()
-                            try {
-                                transport.connect()
+                        val transport = sshTransport()
+                        try {
+                            transport.connect()
+                            val plan: ProvisioningPlan?
+                            val iface: String
+                            if (keeneticWireguard) {
+                                val clientConfig = KeeneticPlan.parseConfig(rewritten.config)
+                                if (clientConfig == null) {
+                                    plan = null
+                                    iface = ""
+                                    add("Не удалось разобрать конфиг пира для Keenetic.")
+                                } else {
+                                    val running = transport.run("show running-config", feedPager = true).stdout
+                                    iface = KeeneticCli.nextWireguardInterfaceName(running)
+                                    plan = KeeneticPlan.build(iface, "GOLOAi router access", clientConfig)
+                                }
+                            } else {
+                                iface = LinuxRouterPlan.sanitizeInterfaceName(
+                                    "awg_" + tunnelIp.substringAfterLast('.').ifEmpty { "router" }
+                                )
+                                plan = LinuxRouterPlan.build(iface, rewritten.config, info.capabilities)
+                            }
+                            if (plan != null) {
+                                tunnelInterface = iface
+                                add("Применяем настройку на роутере ($iface)...")
                                 val result = ProvisioningEngine.apply(transport, plan) { outcome ->
                                     add("• ${outcome.step.title}: ${outcome.status.name}")
                                 }
@@ -344,11 +366,11 @@ class RouterSetupActivity : SiteBaseActivity() {
                                     add("Ошибка применения: ${result.error.orEmpty()}" +
                                         if (result.rolledBack) " (изменения откачены)" else " (откат неполный)")
                                 }
-                            } finally {
-                                transport.close()
+                            } else {
+                                add("План не построен: платформа не поддерживает автоматическую настройку.")
                             }
-                        } else {
-                            add("План не построен: платформа не поддерживает автоматическую настройку.")
+                        } finally {
+                            transport.close()
                         }
                     }
                 } catch (e: Throwable) {
@@ -365,7 +387,9 @@ class RouterSetupActivity : SiteBaseActivity() {
             }
 
             val rewritten = RouterProvisioner.prepareRouterConfig(access.config, keepFull, access.extraAllowedIps)
-            val iface = LinuxRouterPlan.sanitizeInterfaceName("awg_" + tunnelIp.substringAfterLast('.').ifEmpty { "router" })
+            val iface = tunnelInterface.ifEmpty {
+                LinuxRouterPlan.sanitizeInterfaceName("awg_" + tunnelIp.substringAfterLast('.').ifEmpty { "router" })
+            }
 
             val profile = RouterProfile(
                 id = RouterProfileStore.newId(),
@@ -378,7 +402,7 @@ class RouterSetupActivity : SiteBaseActivity() {
                 model = info.model,
                 osVersion = info.osVersion,
                 hostKey = hostKey.orEmpty(),
-                supportLevel = if (autoConfigured) SupportLevel.FULL else info.capabilities.supportLevel,
+                supportLevel = if (autoConfigured || keeneticWireguard) SupportLevel.FULL else info.capabilities.supportLevel,
                 tunnelInterface = iface,
                 tunnelIp = tunnelIp,
                 peerName = access.name,
