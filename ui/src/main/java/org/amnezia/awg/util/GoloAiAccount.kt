@@ -402,6 +402,47 @@ object GoloAiAccount {
         return requestJson("DELETE", "$base$VPN_PANEL/peers/${encodeKey(publicKey)}", token, null)
     }
 
+    /** Регистрирует роутер, настроенный из приложения, чтобы он появился в десктоп-панели. */
+    fun registerRouter(
+        context: Context,
+        name: String,
+        host: String,
+        platform: String,
+        model: String,
+        osVersion: String,
+        tunnelInterface: String,
+        tunnelIp: String,
+        peerName: String,
+        peerPublicKey: String,
+        peerInterface: String,
+        config: String,
+        autoConfigured: Boolean,
+    ): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val body = JSONObject()
+            .put("name", name)
+            .put("host", host)
+            .put("platform", platform)
+            .put("model", model)
+            .put("osVersion", osVersion)
+            .put("tunnelInterface", tunnelInterface)
+            .put("tunnelIp", tunnelIp)
+            .put("peerName", peerName)
+            .put("peerPublicKey", peerPublicKey)
+            .put("peerInterface", peerInterface)
+            .put("config", config)
+            .put("autoConfigured", autoConfigured)
+            .toString()
+        return requestJson("POST", "$base/api/routers/register", token, body)
+    }
+
+    fun unregisterRouter(context: Context, peerPublicKey: String): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        return requestJson("DELETE", "$base/api/routers/by-peer/${encodeKey(peerPublicKey)}", token, null)
+    }
+
     fun fetchPeerConfig(context: Context, publicKey: String): String {
         val base = getServerUrl(context)
         val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")

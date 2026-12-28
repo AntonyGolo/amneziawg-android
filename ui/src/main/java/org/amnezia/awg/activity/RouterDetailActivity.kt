@@ -17,6 +17,7 @@ import org.amnezia.awg.router.RouterProfileStore
 import org.amnezia.awg.router.RouterProvisioner
 import org.amnezia.awg.router.core.RouterProfile
 import org.amnezia.awg.router.core.SupportLevel
+import org.amnezia.awg.util.GoloAiAccount
 
 /** Карточка привязанного роутера: доступ из любой сети и управление доступом. */
 class RouterDetailActivity : SiteBaseActivity() {
@@ -38,6 +39,34 @@ class RouterDetailActivity : SiteBaseActivity() {
         title = profile.name.ifEmpty { "Роутер" }
         setContentView(buildContent())
         renderInfo()
+        syncRegistration()
+    }
+
+    /** Профили, созданные до появления регистрации в аккаунте, досылаются в панель при открытии. */
+    private fun syncRegistration() {
+        val publicKey = profile.peerPublicKey
+        if (publicKey.isEmpty()) return
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    GoloAiAccount.registerRouter(
+                        context = this@RouterDetailActivity,
+                        name = profile.name,
+                        host = profile.host,
+                        platform = profile.platform.name.lowercase(),
+                        model = profile.model,
+                        osVersion = profile.osVersion,
+                        tunnelInterface = profile.tunnelInterface,
+                        tunnelIp = profile.tunnelIp,
+                        peerName = profile.peerName,
+                        peerPublicKey = publicKey,
+                        peerInterface = "",
+                        config = profile.config,
+                        autoConfigured = profile.autoConfigured,
+                    )
+                }
+            }
+        }
     }
 
     private fun buildContent(): View {
@@ -140,7 +169,10 @@ class RouterDetailActivity : SiteBaseActivity() {
         }
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { RouterProvisioner.revoke(this@RouterDetailActivity, publicKey) }
+                runCatching {
+                    RouterProvisioner.revoke(this@RouterDetailActivity, publicKey)
+                    runCatching { GoloAiAccount.unregisterRouter(this@RouterDetailActivity, publicKey) }
+                }
             }
             result.onSuccess {
                 RouterProfileStore.save(

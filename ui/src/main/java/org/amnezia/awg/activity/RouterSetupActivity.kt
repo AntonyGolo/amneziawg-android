@@ -421,6 +421,28 @@ class RouterSetupActivity : SiteBaseActivity() {
                 createdAt = System.currentTimeMillis(),
             )
             RouterProfileStore.save(this@RouterSetupActivity, profile)
+            // Чтобы роутер было видно и в десктоп-панели — регистрируем профиль в аккаунте.
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        GoloAiAccount.registerRouter(
+                            context = this@RouterSetupActivity,
+                            name = profile.name,
+                            host = profile.host,
+                            platform = profile.platform.name.lowercase(),
+                            model = profile.model,
+                            osVersion = profile.osVersion,
+                            tunnelInterface = profile.tunnelInterface,
+                            tunnelIp = profile.tunnelIp,
+                            peerName = profile.peerName,
+                            peerPublicKey = profile.peerPublicKey,
+                            peerInterface = access.interfaceName,
+                            config = profile.config,
+                            autoConfigured = profile.autoConfigured,
+                        )
+                    }
+                }
+            }
 
             configText.text = rewritten.config
             configCard.visibility = View.VISIBLE
