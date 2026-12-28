@@ -2,6 +2,8 @@ package org.amnezia.awg.router.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -142,6 +144,51 @@ class KeeneticCliTest {
             KeeneticCli.nextWireguardInterfaceName("interface Wireguard0\n    up\n!\n")
         )
         assertEquals("Wireguard0", KeeneticCli.nextWireguardInterfaceName("!\ninterface Bridge0\n    up\n"))
+    }
+
+    @Test
+    fun reusesInterfaceConnectedToSameServer() {
+        val serverKey = "fE2MJmXg+eNwYInTac45MSBxx40ZXox/YL9WFboBSXo="
+        val config = listOf(
+            "interface Wireguard1",
+            "    description test",
+            "    ip address 10.10.10.1 255.255.240.0",
+            "    up",
+            "!",
+            "interface Wireguard2",
+            "    description \"GOLOAi router access\"",
+            "    security-level public",
+            "    ip address 172.16.18.3 255.255.255.0",
+            "    wireguard peer $serverKey",
+            "        endpoint 157.22.205.217:51820",
+            "        keepalive-interval 25",
+            "    !",
+            "    up",
+            "!",
+        ).joinToString("\n")
+        val parsed = KeeneticCli.wireguardInterfaces(config)
+        assertEquals(listOf(serverKey), parsed[1].peers)
+        assertEquals("Wireguard2", KeeneticCli.chooseWireguardInterfaceName(config, serverKey))
+        // Другой сервер — берём следующий свободный, чтобы не ломать чужой туннель.
+        assertEquals("Wireguard0", KeeneticCli.chooseWireguardInterfaceName(config, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="))
+    }
+
+    @Test
+    fun refusesReconfigurationThroughOwnTunnel() {
+        val config = listOf(
+            "interface Wireguard2",
+            "    ip address 172.16.18.3 255.255.255.0",
+            "    up",
+            "!",
+        ).joinToString("\n")
+        // SSH через туннель, новый адрес другой — отказываем.
+        assertNotNull(KeeneticCli.tunnelSelfReconfigurationError(config, "Wireguard2", "172.16.18.3", "172.16.18.4"))
+        // SSH по локальному адресу — можно.
+        assertNull(KeeneticCli.tunnelSelfReconfigurationError(config, "Wireguard2", "192.168.10.1", "172.16.18.4"))
+        // Адрес не меняется — можно.
+        assertNull(KeeneticCli.tunnelSelfReconfigurationError(config, "Wireguard2", "172.16.18.3", "172.16.18.3"))
+        // Новый интерфейс — можно.
+        assertNull(KeeneticCli.tunnelSelfReconfigurationError(config, "Wireguard0", "172.16.18.3", "172.16.18.4"))
     }
 
     @Test

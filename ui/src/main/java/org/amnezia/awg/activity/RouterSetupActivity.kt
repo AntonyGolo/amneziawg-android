@@ -302,6 +302,7 @@ class RouterSetupActivity : SiteBaseActivity() {
         provisionButton.isEnabled = false
         provisionButton.alpha = 0.5f
         val name = nameField.text.toString().trim().ifEmpty { "Роутер" }
+        val host = hostField.text.toString().trim()
         val keepFull = keepFullCheck.isChecked
         val keeneticWireguard = info.platform == RouterPlatform.KEENETIC && info.capabilities.hasWireguard
         val autoApply = autoCheck.isChecked && (info.capabilities.canAutoConfigure || keeneticWireguard)
@@ -343,8 +344,16 @@ class RouterSetupActivity : SiteBaseActivity() {
                                     add("Не удалось разобрать конфиг пира для Keenetic.")
                                 } else {
                                     val running = transport.run("show running-config", feedPager = true).stdout
-                                    iface = KeeneticCli.nextWireguardInterfaceName(running)
-                                    plan = KeeneticPlan.build(iface, "GOLOAi router access", clientConfig)
+                                    iface = KeeneticCli.chooseWireguardInterfaceName(running, clientConfig.serverPublicKey)
+                                    val guardError = KeeneticCli.tunnelSelfReconfigurationError(
+                                        running, iface, host, clientConfig.address
+                                    )
+                                    if (guardError != null) {
+                                        plan = null
+                                        add(guardError)
+                                    } else {
+                                        plan = KeeneticPlan.build(iface, "GOLOAi router access", clientConfig)
+                                    }
                                 }
                             } else {
                                 iface = LinuxRouterPlan.sanitizeInterfaceName(
@@ -394,7 +403,7 @@ class RouterSetupActivity : SiteBaseActivity() {
             val profile = RouterProfile(
                 id = RouterProfileStore.newId(),
                 name = name,
-                host = hostField.text.toString().trim(),
+                host = host,
                 port = portField.text.toString().trim().toIntOrNull() ?: 22,
                 username = sshUsername(),
                 password = sshPassword(),

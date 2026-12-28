@@ -8,6 +8,7 @@ data class KeeneticWireguardInterface(
     val mssClamp: String = "",
     val enabled: Boolean = false,
     val hasPrivateKey: Boolean = false,
+    val peers: List<String> = emptyList(),
 )
 
 /**
@@ -93,6 +94,7 @@ object KeeneticCli {
             var mssClamp = ""
             var enabled = false
             var hasPrivateKey = false
+            val peers = ArrayList<String>()
             for (line in block.drop(1)) {
                 val trimmed = line.trim()
                 when {
@@ -101,6 +103,8 @@ object KeeneticCli {
                     trimmed == "down" -> enabled = false
                     trimmed.startsWith("ip tcp adjust-mss ") -> mssClamp = trimmed.substringAfter("ip tcp adjust-mss ").trim()
                     trimmed.contains("private-key") -> hasPrivateKey = true
+                    trimmed.startsWith("wireguard peer ") ->
+                        peers.add(trimmed.removePrefix("wireguard peer ").trim())
                     else -> {
                         val match = IP_ADDRESS.find(trimmed)
                         if (match != null) {
@@ -118,10 +122,22 @@ object KeeneticCli {
                     mssClamp = mssClamp,
                     enabled = enabled,
                     hasPrivateKey = hasPrivateKey,
+                    peers = peers,
                 )
             )
         }
         return result
+    }
+
+    /**
+     * Имя интерфейса для автонастройки: уже существующий `WireguardN`, который
+     * соединён с тем же сервером (иначе Keenetic не даст поднять второй интерфейс
+     * в той же подсети), либо первый свободный.
+     */
+    fun chooseWireguardInterfaceName(runningConfig: String, serverPublicKey: String): String {
+        val existing = wireguardInterfaces(runningConfig)
+            .firstOrNull { iface -> iface.peers.any { it == serverPublicKey } }
+        return existing?.name ?: nextWireguardInterfaceName(runningConfig)
     }
 
     /** Первое свободное имя `WireguardN`, начиная с N = 0. */
@@ -132,6 +148,25 @@ object KeeneticCli {
         var index = 0
         while (index in taken) index++
         return "$WIREGUARD_INTERFACE_PREFIX$index"
+    }
+
+    /**
+     * Автонастройка не должна оборвать собственное SSH-соединение: если SSH идёт через
+     * туннельный адрес существующего интерфейса, а новый пир получит другой адрес,
+     * смена адреса убьёт соединение посреди плана. Возвращает текст ошибки или null.
+     */
+    fun tunnelSelfReconfigurationError(
+        runningConfig: String,
+        interfaceName: String,
+        sshHost: String,
+        newAddress: String,
+    ): String? {
+        val existing = wireguardInterfaces(runningConfig).firstOrNull { it.name == interfaceName } ?: return null
+        val existingIp = existing.address.substringBefore('/')
+        if (existingIp.isEmpty() || existingIp != sshHost || existingIp == newAddress) return null
+        return "SSH-подключение идёт через туннельный адрес роутера ($existingIp), " +
+            "а новый пир получит адрес $newAddress — перенастройка оборвала бы связь. " +
+            "Подключитесь по локальному адресу роутера в домашней сети"
     }
 
     private fun topLevelBlocks(config: String): List<List<String>> {
