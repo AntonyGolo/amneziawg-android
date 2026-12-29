@@ -2,10 +2,7 @@
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/ic_fingerprint_vec">
     <target
-        android:name="print"
-        android:animation="@animator/lock_print_pulse" />
-    <target
-        android:name="scan"
+        android:name="scan_move"
         android:animation="@animator/lock_scan_move" />
     <target
         android:name="scan_line"

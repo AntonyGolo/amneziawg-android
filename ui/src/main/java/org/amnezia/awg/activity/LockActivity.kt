@@ -1,5 +1,6 @@
 package org.amnezia.awg.activity
 
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.Animatable
@@ -16,6 +17,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -136,7 +138,16 @@ class LockActivity : SiteBaseActivity() {
             layoutParams = FrameLayout.LayoutParams(dp(100), dp(100), Gravity.CENTER)
         }
         fingerprintHolder.addView(fingerprintIcon)
-        (fingerprintIcon.drawable as? Animatable)?.start()
+        runCatching { (fingerprintIcon.drawable as? Animatable)?.start() }
+        fingerprintIcon.animate()
+            .scaleX(1.05f)
+            .scaleY(1.05f)
+            .alpha(0.78f)
+            .setDuration(1500L)
+            .setRepeatCount(ValueAnimator.INFINITE)
+            .setRepeatMode(ValueAnimator.REVERSE)
+            .setInterpolator(AccelerateDecelerateInterpolator())
+            .start()
         fingerprintButton = fingerprintHolder
         column.addView(fingerprintHolder)
 
