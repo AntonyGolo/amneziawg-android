@@ -139,15 +139,19 @@ class LockActivity : SiteBaseActivity() {
         }
         fingerprintHolder.addView(fingerprintIcon)
         runCatching { (fingerprintIcon.drawable as? Animatable)?.start() }
-        fingerprintIcon.animate()
-            .scaleX(1.05f)
-            .scaleY(1.05f)
-            .alpha(0.78f)
-            .setDuration(1500L)
-            .setRepeatCount(ValueAnimator.INFINITE)
-            .setRepeatMode(ValueAnimator.REVERSE)
-            .setInterpolator(AccelerateDecelerateInterpolator())
-            .start()
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1500L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                fingerprintIcon.scaleX = 1f + 0.05f * f
+                fingerprintIcon.scaleY = 1f + 0.05f * f
+                fingerprintIcon.alpha = 1f - 0.22f * f
+            }
+            start()
+        }
         fingerprintButton = fingerprintHolder
         column.addView(fingerprintHolder)
 
