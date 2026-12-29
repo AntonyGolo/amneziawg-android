@@ -291,6 +291,9 @@
     <string name="lock_biometric">Использовать биометрию</string>
     <string name="lock_pin_hint">PIN (4–6 цифр)</string>
     <string name="lock_pin_button">Ввести PIN</string>
+    <string name="lock_pin_prompt">Введите PIN приложения</string>
+    <string name="lock_pin_delete">Удалить цифру</string>
+    <string name="lock_pin_confirm">Подтвердить PIN</string>
     <string name="lock_pin_not_set">PIN приложения не установлен</string>
     <string name="lock_forgot_pin">Забыли PIN?</string>
     <string name="lock_relogin">Войти заново</string>

@@ -290,6 +290,9 @@
     <string name="lock_biometric">Use biometrics</string>
     <string name="lock_pin_hint">PIN (4–6 digits)</string>
     <string name="lock_pin_button">Enter PIN</string>
+    <string name="lock_pin_prompt">Enter app PIN</string>
+    <string name="lock_pin_delete">Delete digit</string>
+    <string name="lock_pin_confirm">Confirm PIN</string>
     <string name="lock_pin_not_set">App PIN is not set</string>
     <string name="lock_forgot_pin">Forgot PIN?</string>
     <string name="lock_relogin">Sign in again</string>

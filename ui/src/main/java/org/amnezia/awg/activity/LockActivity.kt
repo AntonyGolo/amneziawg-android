@@ -1,19 +1,19 @@
 package org.amnezia.awg.activity
 
 import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
 import android.view.Gravity
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -25,14 +25,17 @@ import org.amnezia.awg.util.GoloAiAccount
 
 /**
  * Экран подтверждения личности для уже авторизованного пользователя:
- * биометрия / PIN устройства через системный диалог либо собственный PIN приложения.
+ * иконка отпечатка (системный BiometricPrompt) и собственный PIN приложения с цифровой клавиатурой.
  */
 class LockActivity : SiteBaseActivity() {
     private lateinit var errorView: TextView
-    private lateinit var pinInput: EditText
-    private lateinit var pinButton: MaterialButton
-    private lateinit var biometricButton: MaterialButton
+    private lateinit var fingerprintButton: View
+    private lateinit var pinPanel: LinearLayout
     private lateinit var secondaryActions: LinearLayout
+    private val pinDots = mutableListOf<View>()
+    private val keypadKeys = mutableListOf<View>()
+    private var confirmKey: View? = null
+    private val pin = StringBuilder()
     private val handler = Handler(Looper.getMainLooper())
     private var countdown: Runnable? = null
     private var promptInFlight = false
@@ -47,9 +50,8 @@ class LockActivity : SiteBaseActivity() {
         setContentView(buildScreen())
         val biometricAvailable = AppLockBiometric.isAvailable(this)
         val pinSet = AppLockStore.hasPin(this)
-        biometricButton.visibility = if (biometricAvailable) View.VISIBLE else View.GONE
-        pinInput.visibility = if (pinSet) View.VISIBLE else View.GONE
-        pinButton.visibility = if (pinSet) View.VISIBLE else View.GONE
+        fingerprintButton.visibility = if (biometricAvailable) View.VISIBLE else View.GONE
+        pinPanel.visibility = if (pinSet) View.VISIBLE else View.GONE
         if (!pinSet) {
             secondaryActions.addView(
                 textView(getString(R.string.lock_pin_not_set), 13f, pal.textSecondary),
@@ -82,55 +84,207 @@ class LockActivity : SiteBaseActivity() {
         }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        column.addView(textView(getString(R.string.lock_title), 24f, pal.textPrimary, bold = true))
-        column.addView(textView(getString(R.string.lock_subtitle), 14f, pal.textSecondary))
 
-        errorView = textView("", 14f, ERROR_COLOR, bold = true).apply {
-            setPadding(0, dp(10), 0, dp(6))
+        fingerprintButton = ImageView(this).apply {
+            setImageResource(R.drawable.ic_fingerprint)
+            setColorFilter(pal.accent)
+            contentDescription = getString(R.string.lock_biometric)
+            scaleType = ImageView.ScaleType.CENTER
+            setPadding(dp(22), dp(22), dp(22), dp(22))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(pal.chipBg)
+                setStroke(dp(1), pal.cardStroke)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96)).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(16)
+            }
+            setOnClickListener { startBiometricPrompt() }
+        }
+        column.addView(fingerprintButton)
+
+        column.addView(centeredText(getString(R.string.lock_title), 22f, pal.textPrimary, bold = true))
+        column.addView(centeredText(getString(R.string.lock_subtitle), 13f, pal.textSecondary))
+
+        errorView = centeredText("", 13f, ERROR_COLOR, bold = true).apply {
+            setPadding(0, dp(10), 0, 0)
             visibility = View.GONE
         }
         column.addView(errorView)
 
-        biometricButton = secondaryButton(View.generateViewId(), getString(R.string.lock_biometric)) {
-            startBiometricPrompt()
-        }.apply { layoutParams = linearParams(topMargin = 16) }
-        column.addView(biometricButton)
-
-        pinInput = field(getString(R.string.lock_pin_hint), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-        pinInput.setTextSize(20f)
-        pinInput.setPadding(dp(14), dp(14), dp(14), dp(14))
-        column.addView(pinInput)
-
-        pinButton = primaryButton(View.generateViewId(), getString(R.string.lock_pin_button)) {
-            submitPin()
+        pinPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(14) }
         }
-        column.addView(pinButton)
+        pinPanel.addView(centeredText(getString(R.string.lock_pin_prompt), 14f, pal.textSecondary).apply {
+            setPadding(0, 0, 0, dp(10))
+        })
+        pinPanel.addView(buildDots())
+        pinPanel.addView(buildKeypad())
+        column.addView(pinPanel)
 
         secondaryActions = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = linearParams(topMargin = 8)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
         }
-        val forgot = linkView(getString(R.string.lock_forgot_pin)) { reauthenticate() }
-        val relogin = linkView(getString(R.string.lock_relogin)) { reauthenticate() }
-        secondaryActions.addView(forgot)
-        secondaryActions.addView(relogin)
+        secondaryActions.addView(linkView(getString(R.string.lock_forgot_pin)) { reauthenticate() })
+        secondaryActions.addView(linkView(getString(R.string.lock_relogin)) { reauthenticate() })
         column.addView(secondaryActions)
 
         root.addView(column)
         return root
     }
 
-    private fun linearParams(topMargin: Int): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { this.topMargin = dp(topMargin) }
+    private fun centeredText(text: String, size: Float, color: Int, bold: Boolean = false) =
+        textView(text, size, color, bold).apply { gravity = Gravity.CENTER_HORIZONTAL }
+
+    private fun buildDots(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        repeat(PIN_MAX) {
+            val dot = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(14), dp(14)).apply {
+                    marginStart = dp(8)
+                    marginEnd = dp(8)
+                }
+            }
+            pinDots.add(dot)
+            row.addView(dot)
+        }
+        updateDots()
+        return row
+    }
+
+    private fun updateDots() {
+        pinDots.forEachIndexed { index, dot ->
+            dot.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                if (index < pin.length) {
+                    setColor(pal.accent)
+                } else {
+                    setColor(0x00000000)
+                    setStroke(dp(2), pal.cardStroke)
+                }
+            }
+        }
+    }
+
+    private fun buildKeypad(): View {
+        val keypad = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(20) }
+        }
+        val rows = listOf(
+            listOf("1", "2", "3"),
+            listOf("4", "5", "6"),
+            listOf("7", "8", "9")
+        )
+        for (digits in rows) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            for (digit in digits) row.addView(digitKey(digit))
+            keypad.addView(row)
+        }
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        bottom.addView(iconKey(R.drawable.ic_check, getString(R.string.lock_pin_confirm)) { submitPin() }.also { confirmKey = it })
+        bottom.addView(digitKey("0"))
+        bottom.addView(iconKey(R.drawable.ic_backspace, getString(R.string.lock_pin_delete)) { deleteDigit() })
+        keypad.addView(bottom)
+        updateConfirmKey()
+        return keypad
+    }
+
+    private fun digitKey(digit: String) = keyView().apply {
+        addView(TextView(this@LockActivity).apply {
+            text = digit
+            textSize = 24f
+            setTextColor(pal.textPrimary)
+            setTypeface(typeface, Typeface.NORMAL)
+        })
+        setOnClickListener {
+            if (pin.length < PIN_MAX) {
+                pin.append(digit)
+                updateDots()
+                updateConfirmKey()
+                clearError()
+            }
+        }
+    }
+
+    private fun iconKey(iconRes: Int, description: String, onClick: () -> Unit) = keyView().apply {
+        addView(ImageView(this@LockActivity).apply {
+            setImageResource(iconRes)
+            setColorFilter(pal.textPrimary)
+            scaleType = ImageView.ScaleType.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
+        })
+        contentDescription = description
+        setOnClickListener { onClick() }
+    }
+
+    private fun keyView() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(pal.chipBg)
+            setStroke(dp(1), pal.cardStroke)
+        }
+        layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+            marginStart = dp(10)
+            marginEnd = dp(10)
+            topMargin = dp(6)
+            bottomMargin = dp(6)
+        }
+        keypadKeys.add(this)
+    }
+
+    private fun deleteDigit() {
+        if (pin.isNotEmpty()) {
+            pin.deleteCharAt(pin.length - 1)
+            updateDots()
+            updateConfirmKey()
+            clearError()
+        }
+    }
+
+    private fun updateConfirmKey() {
+        val enabled = pin.length >= PIN_MIN
+        confirmKey?.let {
+            it.isEnabled = enabled
+            it.alpha = if (enabled) 1f else 0.4f
+        }
+    }
 
     private fun linkView(label: String, onClick: () -> Unit) = TextView(this).apply {
         text = label
@@ -159,7 +313,7 @@ class LockActivity : SiteBaseActivity() {
                 AppLockBiometric.Result.Success -> unlock()
                 AppLockBiometric.Result.Cancelled -> showError(getString(R.string.lock_error_cancelled))
                 AppLockBiometric.Result.Unavailable -> {
-                    biometricButton.visibility = View.GONE
+                    fingerprintButton.visibility = View.GONE
                     if (!AppLockStore.hasPin(this)) showError(getString(R.string.lock_no_methods))
                     else showError(getString(R.string.lock_error_biometric_unavailable))
                 }
@@ -170,35 +324,39 @@ class LockActivity : SiteBaseActivity() {
     }
 
     private fun submitPin() {
-        val pin = pinInput.text.toString()
-        if (pin.isEmpty()) {
+        if (pin.length < PIN_MIN) {
             showError(getString(R.string.lock_pin_hint))
             return
         }
-        when (val result = AppLockStore.verifyPin(this, pin)) {
+        when (val result = AppLockStore.verifyPin(this, pin.toString())) {
             is AppLockStore.PinCheckResult.Success -> {
-                pinInput.setText("")
+                clearPin()
                 clearError()
                 unlock()
             }
 
             is AppLockStore.PinCheckResult.Wrong -> {
-                pinInput.setText("")
+                clearPin()
                 showError(getString(R.string.lock_error_pin_wrong, result.attemptsLeft))
             }
 
             is AppLockStore.PinCheckResult.Locked -> {
-                pinInput.setText("")
+                clearPin()
                 startCountdown(result.remainingMs)
             }
 
             is AppLockStore.PinCheckResult.NotSet -> {
-                pinInput.visibility = View.GONE
-                pinButton.visibility = View.GONE
+                pinPanel.visibility = View.GONE
                 secondaryActions.addView(textView(getString(R.string.lock_pin_not_set), 13f, pal.textSecondary), 0)
                 showError(getString(R.string.lock_no_methods))
             }
         }
+    }
+
+    private fun clearPin() {
+        pin.setLength(0)
+        updateDots()
+        updateConfirmKey()
     }
 
     private fun updateLockoutUi() {
@@ -241,9 +399,14 @@ class LockActivity : SiteBaseActivity() {
     }
 
     private fun setPinEnabled(enabled: Boolean) {
-        pinInput.isEnabled = enabled
-        pinButton.isEnabled = enabled
-        pinButton.alpha = if (enabled) 1f else 0.5f
+        keypadKeys.forEach {
+            it.isEnabled = enabled
+            it.alpha = if (enabled) 1f else 0.5f
+        }
+        if (enabled) updateConfirmKey() else confirmKey?.let {
+            it.isEnabled = false
+            it.alpha = 0.4f
+        }
     }
 
     private fun unlock() {
@@ -272,6 +435,8 @@ class LockActivity : SiteBaseActivity() {
     }
 
     companion object {
+        private const val PIN_MIN = 4
+        private const val PIN_MAX = 6
         private val ERROR_COLOR = 0xFFE5484D.toInt()
     }
 }
