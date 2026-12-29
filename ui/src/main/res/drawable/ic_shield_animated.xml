@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_shield_vec">
+    <target
+        android:name="shield_check"
+        android:animation="@animator/shield_check_draw" />
+</animated-vector>

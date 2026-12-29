@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:name="shield_outline"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M12,2.5 L4.5,5.4 L4.5,11.2 C4.5,16.3 7.6,20.9 12,22.2 C16.4,20.9 19.5,16.3 19.5,11.2 L19.5,5.4 Z" />
+    <path
+        android:name="shield_check"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M8.4,12.1 L10.9,14.6 L15.6,9.6" />
+</vector>

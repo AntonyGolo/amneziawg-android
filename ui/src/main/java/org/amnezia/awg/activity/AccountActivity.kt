@@ -1,8 +1,13 @@
 package org.amnezia.awg.activity
 
+import android.animation.ValueAnimator
+import android.app.Dialog
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
@@ -10,9 +15,13 @@ import android.view.Gravity
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -27,6 +36,7 @@ import org.amnezia.awg.R
 import org.amnezia.awg.config.Config
 import org.amnezia.awg.lock.AppLock
 import org.amnezia.awg.lock.AppLockStore
+import org.amnezia.awg.lock.LockBackdropView
 import org.amnezia.awg.lock.PinPolicy
 import org.amnezia.awg.util.GoloAiAccount
 import java.io.ByteArrayInputStream
@@ -58,7 +68,7 @@ class AccountActivity : SiteBaseActivity() {
 
     private var registrationEnabled = false
     private var emailVerifyIdentifier: String? = null
-    private var twoFactorDialog: AlertDialog? = null
+    private var twoFactorDialog: Dialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -368,11 +378,80 @@ class AccountActivity : SiteBaseActivity() {
 
     private fun showTwoFactorDialog(challenge: String, username: String, server: String) {
         twoFactorDialog?.dismiss()
+        val dialog = Dialog(this)
+        val root = FrameLayout(this).apply {
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+        }
+        val card = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(26).toFloat()
+                setColor(pal.card)
+                setStroke(dp(1), pal.cardStroke)
+            }
+            clipChildren = true
+            clipToPadding = true
+            elevation = dp(8).toFloat()
+        }
+        card.addView(
+            LockBackdropView(this).apply {
+                configure(pal.card, pal.accent, pal.headerEnd, pal.textPrimary)
+            },
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(22), dp(20), dp(14))
         }
-        column.addView(textView("Введите код из приложения-аутентификатора для входа в аккаунт $username.", 13f, pal.textSecondary))
+        card.addView(
+            column,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        val icon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_shield_animated)
+            setColorFilter(pal.accent)
+            scaleType = ImageView.ScaleType.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72))
+        }
+        column.addView(icon)
+        runCatching { (icon.drawable as? Animatable)?.start() }
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1500L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                icon.scaleX = 1f + 0.05f * f
+                icon.scaleY = 1f + 0.05f * f
+                icon.alpha = 1f - 0.22f * f
+            }
+            start()
+        }
+
+        column.addView(
+            textView("Двухфакторная аутентификация", 19f, pal.textPrimary, bold = true)
+                .apply { gravity = Gravity.CENTER_HORIZONTAL }
+        )
+        column.addView(
+            textView(
+                "Введите код из приложения-аутентификатора для входа в аккаунт $username",
+                13f,
+                pal.textSecondary
+            ).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(4), 0, dp(12))
+            }
+        )
+
         val codeField = field(
             "Код 2FA (6 цифр)",
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
@@ -383,53 +462,82 @@ class AccountActivity : SiteBaseActivity() {
             textSize = 14f
             setTextColor(pal.textPrimary)
             buttonTintList = ColorStateList.valueOf(pal.accent)
-            setPadding(0, dp(4), 0, dp(4))
+            setPadding(0, dp(2), 0, dp(2))
         }
         column.addView(backupCheck)
-        val errorView = textView("", 12f, PIN_ERROR_COLOR).apply { visibility = View.GONE }
+        val errorView = textView("", 12f, PIN_ERROR_COLOR, bold = true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 2
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(40)
+            ).apply { topMargin = dp(4) }
+        }
         column.addView(errorView)
 
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Двухфакторная аутентификация")
-            .setView(column)
-            .setPositiveButton("Подтвердить", null)
-            .setNegativeButton("Отмена") { _, _ ->
-                statusText.text = "Вход отменён"
+        val confirmButton = primaryButton(View.generateViewId(), "Подтвердить") { }
+        column.addView(confirmButton)
+        val cannotSignIn = secondaryButton(View.generateViewId(), "Не могу войти") { }
+        column.addView(cannotSignIn)
+        val cancelLink = TextView(this).apply {
+            text = "Отмена"
+            textSize = 14f
+            setTextColor(pal.textSecondary)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(8), dp(10), dp(8), dp(4))
+        }
+        column.addView(cancelLink)
+
+        cancelLink.setOnClickListener {
+            dialog.dismiss()
+            statusText.text = "Вход отменён"
+        }
+        cannotSignIn.setOnClickListener {
+            dialog.dismiss()
+            openRecovery()
+        }
+        confirmButton.setOnClickListener {
+            val code = codeField.text.toString().trim()
+            if (code.isEmpty()) {
+                errorView.text = "Введите код подтверждения"
+                return@setOnClickListener
             }
-            .setNeutralButton("Не могу войти", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
-                dialog.dismiss()
-                openRecovery()
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-                val code = codeField.text.toString().trim()
-                if (code.isEmpty()) {
-                    errorView.text = "Введите код подтверждения"
-                    errorView.visibility = View.VISIBLE
-                    return@setOnClickListener
-                }
-                val useBackup = backupCheck.isChecked
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
-                errorView.visibility = View.GONE
-                lifecycleScope.launch {
-                    try {
-                        val result = withContext(Dispatchers.IO) {
-                            GoloAiAccount.verifyTwoFactor(this@AccountActivity, server, challenge, code, useBackup)
-                        }
-                        dialog.dismiss()
-                        completeLogin(result.username, server)
-                    } catch (e: Throwable) {
-                        if (dialog.isShowing) {
-                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                            errorView.text = "Ошибка подтверждения: ${e.message ?: "неизвестная ошибка"}"
-                            errorView.visibility = View.VISIBLE
-                        }
+            val useBackup = backupCheck.isChecked
+            confirmButton.isEnabled = false
+            errorView.text = ""
+            lifecycleScope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        GoloAiAccount.verifyTwoFactor(this@AccountActivity, server, challenge, code, useBackup)
+                    }
+                    dialog.dismiss()
+                    completeLogin(result.username, server)
+                } catch (e: Throwable) {
+                    if (dialog.isShowing) {
+                        confirmButton.isEnabled = true
+                        errorView.text = "Ошибка подтверждения: ${e.message ?: "неизвестная ошибка"}"
                     }
                 }
             }
         }
+
+        dialog.setContentView(root)
+        root.addView(
+            card,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        dialog.setOnShowListener {
+            dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.setOnCancelListener { statusText.text = "Вход отменён" }
         twoFactorDialog = dialog
         dialog.show()
     }

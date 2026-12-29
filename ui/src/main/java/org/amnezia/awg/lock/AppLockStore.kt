@@ -17,6 +17,7 @@ object AppLockStore {
     private const val KEY_HASH = "pin_hash"
     private const val KEY_ITERATIONS = "pin_iterations"
     private const val KEY_ALGORITHM = "pin_algorithm"
+    private const val KEY_PIN_LENGTH = "pin_length"
     private const val KEY_FAILED = "failed_attempts"
     private const val KEY_LOCKOUTS = "lockout_count"
     private const val KEY_LOCKED_UNTIL = "locked_until"
@@ -53,6 +54,9 @@ object AppLockStore {
 
     fun hasPin(context: Context): Boolean = prefs(context).contains(KEY_HASH)
 
+    /** Длина сохранённого PIN (4–6) или 0, если она неизвестна (PIN задан до появления поля). */
+    fun getPinLength(context: Context): Int = prefs(context).getInt(KEY_PIN_LENGTH, 0)
+
     /** Сохраняет PIN только в виде соли и PBKDF2-хеша. Возвращает false, если PIN не проходит правила. */
     fun setPin(context: Context, pin: String): Boolean {
         if (PinPolicy.validate(pin) != null) return false
@@ -63,6 +67,7 @@ object AppLockStore {
             .putString(KEY_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
             .putInt(KEY_ITERATIONS, PinHasher.ITERATIONS)
             .putString(KEY_ALGORITHM, PinHasher.DEFAULT_ALGORITHM)
+            .putInt(KEY_PIN_LENGTH, pin.length)
             .putInt(KEY_FAILED, 0)
             .putInt(KEY_LOCKOUTS, 0)
             .putLong(KEY_LOCKED_UNTIL, 0L)
@@ -87,6 +92,9 @@ object AppLockStore {
         val matches = PinHasher.verify(pin, salt, expected, iterations, algorithm)
         if (matches) {
             saveLockoutState(context, state.registerSuccess())
+            if (!prefs.contains(KEY_PIN_LENGTH)) {
+                prefs.edit().putInt(KEY_PIN_LENGTH, pin.length).apply()
+            }
             return PinCheckResult.Success
         }
         val next = state.registerFailure(now)

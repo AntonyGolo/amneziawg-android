@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.view.animation.AccelerateDecelerateInterpolator
+import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,6 +47,7 @@ class LockActivity : SiteBaseActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var countdown: Runnable? = null
     private var promptInFlight = false
+    private var pinLength = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +56,7 @@ class LockActivity : SiteBaseActivity() {
             openLogin()
             return
         }
+        pinLength = AppLockStore.getPinLength(this)
         setContentView(buildScreen())
         val biometricAvailable = AppLockBiometric.isAvailable(this)
         val pinSet = AppLockStore.hasPin(this)
@@ -103,7 +106,7 @@ class LockActivity : SiteBaseActivity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(32), dp(24), dp(24))
+            setPadding(dp(24), dp(18), dp(24), dp(16))
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -111,9 +114,9 @@ class LockActivity : SiteBaseActivity() {
         }
 
         val fingerprintHolder = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(128), dp(128)).apply {
-                topMargin = dp(8)
-                bottomMargin = dp(10)
+            layoutParams = LinearLayout.LayoutParams(dp(112), dp(112)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(6)
             }
             contentDescription = getString(R.string.lock_biometric)
             setOnClickListener { startBiometricPrompt() }
@@ -135,7 +138,7 @@ class LockActivity : SiteBaseActivity() {
                 setColor(pal.chipBg)
                 setStroke(dp(1), pal.cardStroke)
             }
-            layoutParams = FrameLayout.LayoutParams(dp(100), dp(100), Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(dp(88), dp(88), Gravity.CENTER)
         }
         fingerprintHolder.addView(fingerprintIcon)
         runCatching { (fingerprintIcon.drawable as? Animatable)?.start() }
@@ -159,8 +162,12 @@ class LockActivity : SiteBaseActivity() {
         column.addView(centeredText(getString(R.string.lock_subtitle), 13f, pal.textSecondary))
 
         errorView = centeredText("", 13f, ERROR_COLOR, bold = true).apply {
-            setPadding(0, dp(10), 0, 0)
-            visibility = View.GONE
+            gravity = Gravity.CENTER
+            maxLines = 2
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(40)
+            ).apply { topMargin = dp(4) }
         }
         column.addView(errorView)
 
@@ -170,7 +177,7 @@ class LockActivity : SiteBaseActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(14) }
+            ).apply { topMargin = dp(8) }
         }
         pinPanel.addView(centeredText(getString(R.string.lock_pin_prompt), 14f, pal.textSecondary).apply {
             setPadding(0, 0, 0, dp(10))
@@ -185,9 +192,9 @@ class LockActivity : SiteBaseActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) }
+            ).apply { topMargin = dp(6) }
         }
-        secondaryActions.addView(linkView(getString(R.string.lock_forgot_pin)) { reauthenticate() })
+        secondaryActions.addView(linkView(getString(R.string.lock_forgot_pin)) { showForgotPinDialog() })
         secondaryActions.addView(linkView(getString(R.string.lock_cannot_sign_in)) { openRecovery() })
         column.addView(secondaryActions)
 
@@ -243,7 +250,7 @@ class LockActivity : SiteBaseActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(20) }
+            ).apply { topMargin = dp(12) }
         }
         val rows = listOf(
             listOf("1", "2", "3"),
@@ -263,6 +270,7 @@ class LockActivity : SiteBaseActivity() {
             gravity = Gravity.CENTER
         }
         bottom.addView(iconKey(R.drawable.ic_check, getString(R.string.lock_pin_confirm)) { submitPin() }.also { confirmKey = it })
+        confirmKey?.visibility = if (pinLength == 0) View.VISIBLE else View.INVISIBLE
         bottom.addView(digitKey("0"))
         bottom.addView(iconKey(R.drawable.ic_backspace, getString(R.string.lock_pin_delete)) { deleteDigit() })
         keypad.addView(bottom)
@@ -283,6 +291,9 @@ class LockActivity : SiteBaseActivity() {
                 updateDots()
                 updateConfirmKey()
                 clearError()
+                if (pinLength in PIN_MIN..PIN_MAX && pin.length == pinLength) {
+                    handler.postDelayed({ submitPin() }, 120L)
+                }
             }
         }
     }
@@ -306,11 +317,11 @@ class LockActivity : SiteBaseActivity() {
             setColor(pal.chipBg)
             setStroke(dp(1), pal.cardStroke)
         }
-        layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply {
-            marginStart = dp(10)
-            marginEnd = dp(10)
-            topMargin = dp(6)
-            bottomMargin = dp(6)
+        layoutParams = LinearLayout.LayoutParams(dp(58), dp(58)).apply {
+            marginStart = dp(9)
+            marginEnd = dp(9)
+            topMargin = dp(4)
+            bottomMargin = dp(4)
         }
         keypadKeys.add(this)
     }
@@ -325,6 +336,10 @@ class LockActivity : SiteBaseActivity() {
     }
 
     private fun updateConfirmKey() {
+        if (pinLength != 0) {
+            confirmKey?.isEnabled = false
+            return
+        }
         val enabled = pin.length >= PIN_MIN
         confirmKey?.let {
             it.isEnabled = enabled
@@ -342,22 +357,57 @@ class LockActivity : SiteBaseActivity() {
 
     private fun showError(message: String) {
         errorView.text = message
-        errorView.visibility = View.VISIBLE
     }
 
     private fun clearError() {
-        errorView.visibility = View.GONE
+        errorView.text = ""
     }
 
-    private fun startBiometricPrompt() {
+    private fun showForgotPinDialog() {
+        val biometric = AppLockBiometric.isAvailable(this)
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Забыли PIN?")
+            .setMessage(
+                if (biometric) {
+                    "PIN можно сбросить после подтверждения личности устройства — биометрия или пароль экрана."
+                } else {
+                    "Сбросить PIN без входа в аккаунт нельзя. Войдите в аккаунт заново — PIN и сессия будут удалены."
+                }
+            )
+            .setNegativeButton("Отмена", null)
+        if (biometric) {
+            builder.setPositiveButton("Подтвердить") { _, _ -> startBiometricPrompt(resetPin = true) }
+            builder.setNeutralButton("Войти заново") { _, _ -> confirmLogout() }
+        } else {
+            builder.setPositiveButton("Войти заново") { _, _ -> confirmLogout() }
+        }
+        builder.show()
+    }
+
+    private fun confirmLogout() {
+        AlertDialog.Builder(this)
+            .setTitle("Выйти из аккаунта?")
+            .setMessage("Сессия и PIN будут удалены. После этого можно войти заново или восстановить доступ по email.")
+            .setPositiveButton("Выйти") { _, _ -> reauthenticate() }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun startBiometricPrompt(resetPin: Boolean = false) {
         if (promptInFlight) return
         promptInFlight = true
         AppLockBiometric.authenticate(this, R.string.lock_prompt_title) { result ->
             promptInFlight = false
             if (isFinishing || isDestroyed) return@authenticate
             when (result) {
-                AppLockBiometric.Result.Success -> unlock()
-                AppLockBiometric.Result.Cancelled -> showError(getString(R.string.lock_error_cancelled))
+                AppLockBiometric.Result.Success -> {
+                    if (resetPin) {
+                        AppLockStore.clear(this)
+                        clearPin()
+                    }
+                    unlock()
+                }
+                AppLockBiometric.Result.Cancelled -> clearError()
                 AppLockBiometric.Result.Unavailable -> {
                     fingerprintButton.visibility = View.GONE
                     if (!AppLockStore.hasPin(this)) showError(getString(R.string.lock_no_methods))
@@ -376,6 +426,7 @@ class LockActivity : SiteBaseActivity() {
         }
         when (val result = AppLockStore.verifyPin(this, pin.toString())) {
             is AppLockStore.PinCheckResult.Success -> {
+                pinLength = pin.length
                 clearPin()
                 clearError()
                 unlock()
