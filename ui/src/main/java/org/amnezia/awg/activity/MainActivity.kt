@@ -18,12 +18,15 @@ import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentTransaction
 import androidx.fragment.app.commit
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.amnezia.awg.R
 import org.amnezia.awg.fragment.TunnelDetailFragment
 import org.amnezia.awg.fragment.TunnelEditorFragment
 import org.amnezia.awg.lock.AppLock
 import org.amnezia.awg.model.ObservableTunnel
+import org.amnezia.awg.util.GoloAiAccount
 import org.amnezia.awg.util.GoloAiUpdater
 import java.io.File
 
@@ -77,6 +80,24 @@ class MainActivity : BaseActivity(), FragmentManager.OnBackStackChangedListener 
         backPressedCallback = onBackPressedDispatcher.addCallback(this) { handleBackPressed() }
         onBackStackChanged()
         checkForAppUpdate()
+        validateAccountSession()
+    }
+
+    /** Если сохранённый токен больше не принимается сервером — очищаем его и предлагаем войти заново. */
+    private fun validateAccountSession() {
+        if (GoloAiAccount.getToken(this).isNullOrEmpty()) return
+        lifecycleScope.launch {
+            val valid = try {
+                withContext(Dispatchers.IO) { GoloAiAccount.isSessionValid(this@MainActivity) }
+            } catch (e: Throwable) {
+                true
+            }
+            if (!valid && !isFinishing && !isDestroyed) {
+                GoloAiAccount.clearToken(this@MainActivity)
+                Toast.makeText(this@MainActivity, "Сессия истекла. Войдите снова.", Toast.LENGTH_LONG).show()
+                startActivity(Intent(this@MainActivity, AccountActivity::class.java))
+            }
+        }
     }
 
     override fun onResume() {

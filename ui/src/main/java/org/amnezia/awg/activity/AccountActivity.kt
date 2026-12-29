@@ -323,6 +323,10 @@ class AccountActivity : SiteBaseActivity() {
         refreshStatus()
         Toast.makeText(this, "Вход выполнен", Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK)
+        if (intent.getBooleanExtra(EXTRA_RETURN_AFTER_LOGIN, false)) {
+            finish()
+            return
+        }
         enterApp()
     }
 
@@ -799,6 +803,7 @@ class AccountActivity : SiteBaseActivity() {
     companion object {
         const val EXTRA_USERNAME = "username"
         const val EXTRA_MESSAGE = "message"
+        const val EXTRA_RETURN_AFTER_LOGIN = "return_after_login"
         private const val VIEW_LOGIN = 1001
         private const val VIEW_GET_KEY = 1002
         private const val VIEW_LOGOUT = 1003

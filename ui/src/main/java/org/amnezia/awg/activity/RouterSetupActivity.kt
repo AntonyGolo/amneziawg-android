@@ -320,6 +320,7 @@ class RouterSetupActivity : SiteBaseActivity() {
             var autoConfigured = false
             var tunnelInterface = ""
             var failure: String? = null
+            var sessionExpired = false
 
             withContext(Dispatchers.IO) {
                 try {
@@ -383,12 +384,29 @@ class RouterSetupActivity : SiteBaseActivity() {
                         }
                     }
                 } catch (e: Throwable) {
-                    failure = describe(e)
+                    if (GoloAiAccount.isSessionExpiredError(e)) {
+                        GoloAiAccount.clearToken(this@RouterSetupActivity)
+                        sessionExpired = true
+                        failure = "сессия истекла"
+                    } else {
+                        failure = describe(e)
+                    }
                 }
             }
 
             val access = peer
             if (access == null) {
+                if (sessionExpired) {
+                    statusText.text = log.toString() +
+                        "\nСессия истекла. Войдите в аккаунт заново и повторите настройку."
+                    provisionButton.isEnabled = true
+                    provisionButton.alpha = 1f
+                    startActivity(
+                        Intent(this@RouterSetupActivity, AccountActivity::class.java)
+                            .putExtra(AccountActivity.EXTRA_RETURN_AFTER_LOGIN, true)
+                    )
+                    return@launch
+                }
                 statusText.text = log.toString() + "\nНе удалось создать VPN-доступ: ${failure.orEmpty()}"
                 provisionButton.isEnabled = true
                 provisionButton.alpha = 1f

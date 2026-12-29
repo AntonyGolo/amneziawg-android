@@ -822,8 +822,16 @@ object GoloAiAccount {
         val json = runCatching { JSONObject(text) }.getOrElse { JSONObject().put("error", text.take(500)) }
         if (code !in 200..299) {
             val msg = json.optString("error", json.optString("message", "HTTP $code")).ifEmpty { "HTTP $code" }
+            if (code == 401) throw SessionExpiredException(msg)
             throw IllegalStateException(msg)
         }
         return json
     }
+
+    /** Сервер отклонил токен сессии (истекла или отозвана) — нужно войти заново. */
+    class SessionExpiredException(message: String) : IllegalStateException(message)
+
+    fun isSessionExpiredError(error: Throwable): Boolean =
+        error is SessionExpiredException ||
+            error.message?.contains("Invalid or expired session", ignoreCase = true) == true
 }

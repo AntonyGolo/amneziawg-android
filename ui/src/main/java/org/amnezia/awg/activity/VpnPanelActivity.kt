@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -435,9 +436,22 @@ class VpnPanelActivity : SiteBaseActivity() {
                 withContext(Dispatchers.IO) { action() }
                 loadVpnPanel()
             } catch (e: Throwable) {
-                Toast.makeText(this@VpnPanelActivity, e.message ?: "Ошибка", Toast.LENGTH_LONG).show()
+                showError(e)
             }
         }
+    }
+
+    private fun showError(e: Throwable) {
+        if (GoloAiAccount.isSessionExpiredError(e)) {
+            GoloAiAccount.clearToken(this)
+            Toast.makeText(this, "Сессия истекла. Войдите снова.", Toast.LENGTH_LONG).show()
+            startActivity(
+                Intent(this, AccountActivity::class.java)
+                    .putExtra(AccountActivity.EXTRA_RETURN_AFTER_LOGIN, true)
+            )
+            return
+        }
+        Toast.makeText(this, e.message ?: "Ошибка", Toast.LENGTH_LONG).show()
     }
 
     private fun showPeerConfig(peer: JSONObject) {
@@ -452,7 +466,7 @@ class VpnPanelActivity : SiteBaseActivity() {
                     showConfigDialog("Конфиг: ${peerLabel(peer)}", config)
                 }
             } catch (e: Throwable) {
-                Toast.makeText(this@VpnPanelActivity, e.message ?: "Ошибка", Toast.LENGTH_LONG).show()
+                showError(e)
             }
         }
     }
@@ -569,7 +583,7 @@ class VpnPanelActivity : SiteBaseActivity() {
                         }
                         loadVpnPanel()
                     } catch (e: Throwable) {
-                        Toast.makeText(this@VpnPanelActivity, e.message ?: "Ошибка", Toast.LENGTH_LONG).show()
+                        showError(e)
                     }
                 }
             }
