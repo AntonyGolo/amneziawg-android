@@ -2,6 +2,7 @@ package org.amnezia.awg.activity
 
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.drawable.Animatable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
@@ -10,8 +11,10 @@ import android.view.Gravity
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +24,8 @@ import org.amnezia.awg.R
 import org.amnezia.awg.lock.AppLock
 import org.amnezia.awg.lock.AppLockBiometric
 import org.amnezia.awg.lock.AppLockStore
+import org.amnezia.awg.lock.LockBackdropView
+import org.amnezia.awg.lock.PulseRingView
 import org.amnezia.awg.util.GoloAiAccount
 
 /**
@@ -76,39 +81,64 @@ class LockActivity : SiteBaseActivity() {
     }
 
     private fun buildScreen(): View {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(32), dp(24), dp(24))
-            setBackgroundColor(pal.bg)
+        val root = FrameLayout(this).apply { setBackgroundColor(pal.bg) }
+        root.addView(
+            LockBackdropView(this).apply {
+                configure(pal.bg, pal.accent, pal.headerEnd, pal.textPrimary)
+            },
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
+            setPadding(dp(24), dp(32), dp(24), dp(24))
+            layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
 
-        fingerprintButton = ImageView(this).apply {
-            setImageResource(R.drawable.ic_fingerprint)
-            setColorFilter(pal.accent)
+        val fingerprintHolder = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(128), dp(128)).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(10)
+            }
             contentDescription = getString(R.string.lock_biometric)
+            setOnClickListener { startBiometricPrompt() }
+        }
+        fingerprintHolder.addView(
+            PulseRingView(this).apply { configure(pal.accent) },
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        val fingerprintIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_fingerprint_animated)
+            setColorFilter(pal.accent)
             scaleType = ImageView.ScaleType.CENTER
-            setPadding(dp(22), dp(22), dp(22), dp(22))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(pal.chipBg)
                 setStroke(dp(1), pal.cardStroke)
             }
-            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96)).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(16)
-            }
-            setOnClickListener { startBiometricPrompt() }
+            layoutParams = FrameLayout.LayoutParams(dp(100), dp(100), Gravity.CENTER)
         }
-        column.addView(fingerprintButton)
+        fingerprintHolder.addView(fingerprintIcon)
+        (fingerprintIcon.drawable as? Animatable)?.start()
+        fingerprintButton = fingerprintHolder
+        column.addView(fingerprintHolder)
 
         column.addView(centeredText(getString(R.string.lock_title), 22f, pal.textPrimary, bold = true))
         column.addView(centeredText(getString(R.string.lock_subtitle), 13f, pal.textSecondary))
@@ -143,10 +173,11 @@ class LockActivity : SiteBaseActivity() {
             ).apply { topMargin = dp(12) }
         }
         secondaryActions.addView(linkView(getString(R.string.lock_forgot_pin)) { reauthenticate() })
-        secondaryActions.addView(linkView(getString(R.string.lock_relogin)) { reauthenticate() })
+        secondaryActions.addView(linkView(getString(R.string.lock_cannot_sign_in)) { openRecovery() })
         column.addView(secondaryActions)
 
-        root.addView(column)
+        scroll.addView(column)
+        root.addView(scroll)
         return root
     }
 
@@ -412,17 +443,34 @@ class LockActivity : SiteBaseActivity() {
     private fun unlock() {
         stopCountdown()
         AppLock.unlock()
-        if (isTaskRoot) startActivity(Intent(this, MainActivity::class.java))
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        )
         finish()
     }
 
-    /** «Войти заново» и «Забыли PIN?»: выход из аккаунта, PIN и блокировка очищаются. */
+    /** «Забыли PIN?»: выход из аккаунта, PIN и блокировка очищаются. */
     private fun reauthenticate() {
         val app = this
         lifecycleScope.launch {
             withContext(Dispatchers.IO) { runCatching { GoloAiAccount.logout(app) } }
             AppLock.reset()
             openLogin()
+        }
+    }
+
+    /** «Не могу войти»: сброс локальной сессии и переход к восстановлению доступа по email. */
+    private fun openRecovery() {
+        val app = this
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { runCatching { GoloAiAccount.logout(app) } }
+            AppLock.reset()
+            startActivity(
+                Intent(this@LockActivity, RecoveryActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            )
+            finish()
         }
     }
 

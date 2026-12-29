@@ -1,0 +1,68 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:name="print">
+        <path
+            android:name="fp_outer_left"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.6"
+            android:strokeLineCap="round"
+            android:pathData="M12,4.2 C7.7,4.2 4.2,7.7 4.2,12 C4.2,13.6 4.63,15.1 5.38,16.4" />
+        <path
+            android:name="fp_outer_right"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.6"
+            android:strokeLineCap="round"
+            android:pathData="M12,4.2 C16.3,4.2 19.8,7.7 19.8,12 C19.8,13.9 19.33,15.69 18.5,17.27" />
+        <path
+            android:name="fp_mid_left"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.6"
+            android:strokeLineCap="round"
+            android:pathData="M12,6.6 C9,6.6 6.6,9 6.6,12 C6.6,14.6 7.3,16.6 8.4,18.2" />
+        <path
+            android:name="fp_mid_right"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.6"
+            android:strokeLineCap="round"
+            android:pathData="M12,6.6 C15,6.6 17.4,9 17.4,12 C17.4,14.3 16.8,16.4 15.7,18.1" />
+        <path
+            android:name="fp_inner_left"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.6"
+            android:strokeLineCap="round"
+            android:pathData="M12,9 C10.34,9 9,10.34 9,12 C9,15.2 10,18.2 11.4,20.2" />
+        <path
+            android:name="fp_inner_right"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.6"
+            android:strokeLineCap="round"
+            android:pathData="M12,9 C13.66,9 15,10.34 15,12 C15,14.9 14.3,17.6 13,19.9" />
+        <path
+            android:name="fp_center"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.6"
+            android:strokeLineCap="round"
+            android:pathData="M12,11.4 C12,14.9 12.6,18.2 13.9,21.2" />
+    </group>
+    <group
+        android:name="scan"
+        android:translateY="2">
+        <path
+            android:name="scan_line"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.1"
+            android:strokeLineCap="round"
+            android:pathData="M3.5,0 L20.5,0" />
+    </group>
+</vector>

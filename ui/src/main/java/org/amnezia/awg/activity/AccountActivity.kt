@@ -2,6 +2,8 @@ package org.amnezia.awg.activity
 
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -38,7 +40,11 @@ class AccountActivity : SiteBaseActivity() {
     private lateinit var regUsernameField: EditText
     private lateinit var regPasswordField: EditText
     private lateinit var registerButton: Button
+    private lateinit var loginCard: LinearLayout
     private lateinit var registerCard: LinearLayout
+    private lateinit var authTabs: LinearLayout
+    private lateinit var tabLogin: TextView
+    private lateinit var tabRegister: TextView
     private lateinit var emailVerifyCard: LinearLayout
     private lateinit var emailVerifyInfo: TextView
     private lateinit var emailCodeField: EditText
@@ -47,16 +53,12 @@ class AccountActivity : SiteBaseActivity() {
     private lateinit var logoutButton: Button
     private lateinit var pinButton: Button
     private lateinit var lockButton: Button
-    private lateinit var codeField: EditText
-    private lateinit var backupCodeCheck: CheckBox
-    private lateinit var verifyButton: Button
     private lateinit var statusText: TextView
     private lateinit var statusBadge: TextView
-    private lateinit var twoFactorCard: LinearLayout
 
-    private var pendingChallenge: String? = null
     private var registrationEnabled = false
     private var emailVerifyIdentifier: String? = null
+    private var twoFactorDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,22 +66,25 @@ class AccountActivity : SiteBaseActivity() {
         title = "Аккаунт GOLOAi"
 
         val savedUser = GoloAiAccount.getUsername(this)
-        if (!savedUser.isNullOrEmpty()) usernameField.setText(savedUser)
+        val prefill = intent.getStringExtra(EXTRA_USERNAME) ?: savedUser
+        if (!prefill.isNullOrEmpty()) usernameField.setText(prefill)
 
         if (hasSavedSession()) {
-            showLoginForm(false)
+            showAuthSection(false)
             refreshStatus("Проверяем сохранённый вход...")
             validateSavedSession()
         } else {
-            showLoginForm(true)
-            refreshStatus()
+            showAuthTab(true)
+            showAuthSection(true)
+            refreshStatus(intent.getStringExtra(EXTRA_MESSAGE))
         }
 
         loginButton.setOnClickListener { doLogin() }
         registerButton.setOnClickListener { doRegister() }
-        verifyButton.setOnClickListener { doVerify() }
         emailVerifyButton.setOnClickListener { doVerifyEmail() }
         emailResendButton.setOnClickListener { doResendEmailCode() }
+        tabLogin.setOnClickListener { showAuthTab(true) }
+        tabRegister.setOnClickListener { showAuthTab(false) }
         findViewById<Button>(VIEW_GET_KEY).setOnClickListener { doGetKey() }
         findViewById<Button>(VIEW_PLANS).setOnClickListener {
             startActivity(Intent(this, PlansActivity::class.java))
@@ -87,12 +92,14 @@ class AccountActivity : SiteBaseActivity() {
         logoutButton.setOnClickListener {
             GoloAiAccount.logout(this)
             passwordField.setText("")
-            showLoginForm(true)
+            showAuthTab(true)
+            showAuthSection(true)
             refreshStatus("Вы вышли из аккаунта")
             invalidateOptionsMenu()
         }
         pinButton.setOnClickListener { showPinDialog() }
         lockButton.setOnClickListener { lockApp() }
+        findViewById<TextView>(VIEW_RECOVERY).setOnClickListener { openRecovery() }
 
         lifecycleScope.launch {
             val enabled = try {
@@ -101,7 +108,9 @@ class AccountActivity : SiteBaseActivity() {
                 false
             }
             registrationEnabled = enabled
-            registerCard.visibility = if (enabled && loginButton.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+            tabRegister.visibility = if (enabled) View.VISIBLE else View.GONE
+            if (!enabled && tabRegister.isSelected) showAuthTab(true)
+            updateTabs()
         }
     }
 
@@ -113,27 +122,55 @@ class AccountActivity : SiteBaseActivity() {
 
     private fun hasSavedSession(): Boolean = !GoloAiAccount.getToken(this).isNullOrEmpty()
 
-    private fun showLoginForm(visible: Boolean) {
+    private fun showAuthSection(visible: Boolean) {
         val visibility = if (visible) View.VISIBLE else View.GONE
-        usernameField.visibility = visibility
-        passwordField.visibility = visibility
-        loginButton.visibility = visibility
-        registerCard.visibility = if (visible && registrationEnabled) View.VISIBLE else View.GONE
-        regUsernameField.visibility = visibility
-        emailField.visibility = visibility
-        regPasswordField.visibility = visibility
-        registerButton.visibility = visibility
-        if (!visible || emailVerifyIdentifier == null) emailVerifyCard.visibility = View.GONE
+        authTabs.visibility = visibility
+        if (!visible) {
+            loginCard.visibility = View.GONE
+            registerCard.visibility = View.GONE
+            emailVerifyCard.visibility = View.GONE
+        } else if (emailVerifyIdentifier != null) {
+            loginCard.visibility = View.GONE
+            registerCard.visibility = View.GONE
+            emailVerifyCard.visibility = View.VISIBLE
+        } else {
+            showAuthTab(tabRegister.isSelected)
+        }
         invalidateOptionsMenu()
+    }
+
+    private fun showAuthTab(login: Boolean) {
+        emailVerifyIdentifier = null
+        emailVerifyCard.visibility = View.GONE
+        loginCard.visibility = if (login) View.VISIBLE else View.GONE
+        registerCard.visibility = if (!login && registrationEnabled) View.VISIBLE else View.GONE
+        if (!login && !registrationEnabled) loginCard.visibility = View.VISIBLE
+        updateTabs()
+    }
+
+    private fun updateTabs() {
+        val loginSelected = loginCard.visibility == View.VISIBLE
+        tabLogin.isSelected = loginSelected
+        tabRegister.isSelected = !loginSelected
+        styleTab(tabLogin, loginSelected)
+        styleTab(tabRegister, !loginSelected)
+    }
+
+    private fun styleTab(tab: TextView, selected: Boolean) {
+        tab.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(if (selected) pal.accent else 0x00000000)
+        }
+        tab.setTextColor(if (selected) pal.onAccent else pal.textSecondary)
     }
 
     private fun showEmailVerification(identifier: String, message: String) {
         emailVerifyIdentifier = identifier
         emailVerifyInfo.text = message
         emailCodeField.setText("")
-        usernameField.visibility = View.GONE
-        passwordField.visibility = View.GONE
-        loginButton.visibility = View.GONE
+        authTabs.visibility = View.GONE
+        loginCard.visibility = View.GONE
         registerCard.visibility = View.GONE
         emailVerifyCard.visibility = View.VISIBLE
     }
@@ -144,10 +181,11 @@ class AccountActivity : SiteBaseActivity() {
                 val valid = withContext(Dispatchers.IO) { GoloAiAccount.isSessionValid(this@AccountActivity) }
                 if (valid) {
                     refreshStatus("Нажмите «Получить VPN-ключ и импортировать», чтобы загрузить ключ.")
-                    showLoginForm(false)
+                    showAuthSection(false)
                 } else {
                     GoloAiAccount.clearToken(this@AccountActivity)
-                    showLoginForm(true)
+                    showAuthTab(true)
+                    showAuthSection(true)
                     refreshStatus("Сессия истекла, войдите снова")
                 }
             } catch (e: Throwable) {
@@ -256,26 +294,40 @@ class AccountActivity : SiteBaseActivity() {
     private fun setBusy(busy: Boolean) {
         loginButton.isEnabled = !busy
         registerButton.isEnabled = !busy
-        verifyButton.isEnabled = !busy
         emailVerifyButton.isEnabled = !busy
         emailResendButton.isEnabled = !busy
         findViewById<Button>(VIEW_GET_KEY).isEnabled = !busy
         logoutButton.isEnabled = !busy
     }
 
-    private fun showTwoFactor(visible: Boolean) {
-        twoFactorCard.visibility = if (visible) View.VISIBLE else View.GONE
+    private fun openRecovery() {
+        val intent = Intent(this, RecoveryActivity::class.java)
+        val typed = usernameField.text.toString().trim()
+        if (typed.isNotEmpty()) intent.putExtra(RecoveryActivity.EXTRA_IDENTIFIER, typed)
+        startActivity(intent)
     }
 
     private fun completeLogin(username: String, serverUrl: String) {
         GoloAiAccount.save(this, serverUrl, GoloAiAccount.getToken(this), username)
-        showTwoFactor(false)
         emailVerifyIdentifier = null
-        showLoginForm(false)
-        pendingChallenge = null
-        refreshStatus("Все разделы доступны в меню справа вверху.")
+        refreshStatus()
         Toast.makeText(this, "Вход выполнен", Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK)
+        enterApp()
+    }
+
+    /** После входа — сразу в рабочее состояние: при установленном PIN сначала подтверждение личности. */
+    private fun enterApp() {
+        if (AppLockStore.hasPin(this)) {
+            AppLock.lock(this)
+            startActivity(Intent(this, LockActivity::class.java))
+        } else {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        }
+        finish()
     }
 
     private fun doLogin() {
@@ -296,10 +348,8 @@ class AccountActivity : SiteBaseActivity() {
                 when (outcome) {
                     is GoloAiAccount.LoginOutcome.Success -> completeLogin(outcome.result.username, server)
                     is GoloAiAccount.LoginOutcome.TwoFactorRequired -> {
-                        pendingChallenge = outcome.challenge
-                        showTwoFactor(true)
-                        statusText.text = "Требуется двухфакторная аутентификация. " +
-                                "Введите код из приложения-аутентификатора."
+                        statusText.text = "Требуется двухфакторная аутентификация"
+                        showTwoFactorDialog(outcome.challenge, outcome.username, server)
                     }
                 }
             } catch (e: Throwable) {
@@ -314,6 +364,74 @@ class AccountActivity : SiteBaseActivity() {
                 setBusy(false)
             }
         }
+    }
+
+    private fun showTwoFactorDialog(challenge: String, username: String, server: String) {
+        twoFactorDialog?.dismiss()
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        column.addView(textView("Введите код из приложения-аутентификатора для входа в аккаунт $username.", 13f, pal.textSecondary))
+        val codeField = field(
+            "Код 2FA (6 цифр)",
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        )
+        column.addView(codeField)
+        val backupCheck = CheckBox(this).apply {
+            text = "Использовать резервный код"
+            textSize = 14f
+            setTextColor(pal.textPrimary)
+            buttonTintList = ColorStateList.valueOf(pal.accent)
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        column.addView(backupCheck)
+        val errorView = textView("", 12f, PIN_ERROR_COLOR).apply { visibility = View.GONE }
+        column.addView(errorView)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Двухфакторная аутентификация")
+            .setView(column)
+            .setPositiveButton("Подтвердить", null)
+            .setNegativeButton("Отмена") { _, _ ->
+                statusText.text = "Вход отменён"
+            }
+            .setNeutralButton("Не могу войти", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                dialog.dismiss()
+                openRecovery()
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                val code = codeField.text.toString().trim()
+                if (code.isEmpty()) {
+                    errorView.text = "Введите код подтверждения"
+                    errorView.visibility = View.VISIBLE
+                    return@setOnClickListener
+                }
+                val useBackup = backupCheck.isChecked
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                errorView.visibility = View.GONE
+                lifecycleScope.launch {
+                    try {
+                        val result = withContext(Dispatchers.IO) {
+                            GoloAiAccount.verifyTwoFactor(this@AccountActivity, server, challenge, code, useBackup)
+                        }
+                        dialog.dismiss()
+                        completeLogin(result.username, server)
+                    } catch (e: Throwable) {
+                        if (dialog.isShowing) {
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                            errorView.text = "Ошибка подтверждения: ${e.message ?: "неизвестная ошибка"}"
+                            errorView.visibility = View.VISIBLE
+                        }
+                    }
+                }
+            }
+        }
+        twoFactorDialog = dialog
+        dialog.show()
     }
 
     private fun doRegister() {
@@ -400,41 +518,6 @@ class AccountActivity : SiteBaseActivity() {
         }
     }
 
-    private fun doVerify() {
-        val challenge = pendingChallenge
-        if (challenge.isNullOrEmpty()) {
-            Toast.makeText(this, "Сначала выполните вход", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val server = serverUrl()
-        val code = codeField.text.toString().trim()
-        if (code.isEmpty()) {
-            Toast.makeText(this, "Введите код подтверждения", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val useBackupCode = backupCodeCheck.isChecked
-        setBusy(true)
-        statusText.text = "Проверяем код..."
-        lifecycleScope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    GoloAiAccount.verifyTwoFactor(
-                        this@AccountActivity,
-                        server,
-                        challenge,
-                        code,
-                        useBackupCode
-                    )
-                }
-                completeLogin(result.username, server)
-            } catch (e: Throwable) {
-                refreshStatus("Ошибка подтверждения: ${e.message ?: "неизвестная ошибка"}")
-            } finally {
-                setBusy(false)
-            }
-        }
-    }
-
     private fun doGetKey() {
         setBusy(true)
         statusText.text = "Получаем VPN-ключ по подписке..."
@@ -500,20 +583,45 @@ class AccountActivity : SiteBaseActivity() {
         content.addView(statusCard)
         animateIn(statusCard)
 
-        content.addView(sectionTitle("ВХОД"))
-        val loginCard = cardLayout()
-        usernameField = field("Логин", InputType.TYPE_CLASS_TEXT)
+        authTabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(pal.chipBg)
+                setStroke(dp(1), pal.cardStroke)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }
+        tabLogin = tabView("Вход")
+        tabRegister = tabView("Регистрация")
+        authTabs.addView(tabLogin, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        authTabs.addView(tabRegister, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        content.addView(authTabs)
+
+        loginCard = cardLayout()
+        usernameField = field("Логин или email", InputType.TYPE_CLASS_TEXT)
         passwordField = field("Пароль", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         loginButton = primaryButton(VIEW_LOGIN, "Войти") { }
+        val recoveryLink = TextView(this).apply {
+            id = VIEW_RECOVERY
+            text = "Не могу войти?"
+            textSize = 14f
+            setTextColor(pal.accent)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(8), dp(10), dp(8), dp(4))
+        }
         loginCard.addView(usernameField)
         loginCard.addView(passwordField)
         loginCard.addView(loginButton)
+        loginCard.addView(recoveryLink)
         content.addView(loginCard)
-        animateIn(loginCard)
 
         registerCard = cardLayout()
-        registerCard.visibility = View.GONE
-        registerCard.addView(textView("Регистрация", 15f, pal.textPrimary, bold = true))
         registerCard.addView(textView("Создайте аккаунт GOLOAi прямо в приложении.", 12f, pal.textSecondary))
         regUsernameField = field("Логин (3–30 символов: буквы, цифры, _)", InputType.TYPE_CLASS_TEXT)
         emailField = field("Email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
@@ -524,7 +632,6 @@ class AccountActivity : SiteBaseActivity() {
         registerButton = primaryButton(VIEW_REGISTER, "Создать аккаунт") { }
         registerCard.addView(registerButton)
         content.addView(registerCard)
-        animateIn(registerCard)
 
         emailVerifyCard = cardLayout()
         emailVerifyCard.visibility = View.GONE
@@ -538,29 +645,6 @@ class AccountActivity : SiteBaseActivity() {
         emailResendButton = secondaryButton(VIEW_RESEND_CODE, "Отправить код повторно") { }
         emailVerifyCard.addView(emailResendButton)
         content.addView(emailVerifyCard)
-        animateIn(emailVerifyCard)
-
-        codeField = field(
-            "Код 2FA из приложения-аутентификатора",
-            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-        )
-        backupCodeCheck = CheckBox(this).apply {
-            text = "Использовать резервный код"
-            textSize = 14f
-            setTextColor(pal.textPrimary)
-            buttonTintList = ColorStateList.valueOf(pal.accent)
-            setPadding(0, dp(4), 0, dp(4))
-        }
-        verifyButton = primaryButton(VIEW_VERIFY, "Подтвердить код") { }
-
-        twoFactorCard = cardLayout()
-        twoFactorCard.addView(textView("Двухфакторная аутентификация", 15f, pal.textPrimary, bold = true))
-        twoFactorCard.addView(textView("Введите код из приложения-аутентификатора или резервный код.", 12f, pal.textSecondary))
-        twoFactorCard.addView(codeField)
-        twoFactorCard.addView(backupCodeCheck)
-        twoFactorCard.addView(verifyButton)
-        content.addView(twoFactorCard)
-        animateIn(twoFactorCard)
 
         content.addView(sectionTitle("ДЕЙСТВИЯ"))
         val actionsCard = cardLayout()
@@ -588,22 +672,35 @@ class AccountActivity : SiteBaseActivity() {
         content.addView(securityCard)
         animateIn(securityCard)
 
-        showTwoFactor(false)
+        loginCard.visibility = View.GONE
+        registerCard.visibility = View.GONE
         scroll.addView(content)
         return scroll
     }
 
-    private companion object {
-        const val VIEW_LOGIN = 1001
-        const val VIEW_GET_KEY = 1002
-        const val VIEW_LOGOUT = 1003
-        const val VIEW_VERIFY = 1004
-        const val VIEW_PLANS = 1005
-        const val VIEW_REGISTER = 1006
-        const val VIEW_VERIFY_EMAIL = 1007
-        const val VIEW_RESEND_CODE = 1008
-        const val VIEW_PIN = 1009
-        const val VIEW_LOCK = 1010
-        const val PIN_ERROR_COLOR = 0xFFE5484D.toInt()
+    private fun tabView(label: String) = TextView(this).apply {
+        text = label
+        textSize = 14f
+        gravity = Gravity.CENTER
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(10), 0, dp(10))
+        isClickable = true
+        isFocusable = true
+    }
+
+    companion object {
+        const val EXTRA_USERNAME = "username"
+        const val EXTRA_MESSAGE = "message"
+        private const val VIEW_LOGIN = 1001
+        private const val VIEW_GET_KEY = 1002
+        private const val VIEW_LOGOUT = 1003
+        private const val VIEW_PLANS = 1005
+        private const val VIEW_REGISTER = 1006
+        private const val VIEW_VERIFY_EMAIL = 1007
+        private const val VIEW_RESEND_CODE = 1008
+        private const val VIEW_PIN = 1009
+        private const val VIEW_LOCK = 1010
+        private const val VIEW_RECOVERY = 1011
+        private const val PIN_ERROR_COLOR = 0xFFE5484D.toInt()
     }
 }

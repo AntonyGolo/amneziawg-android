@@ -296,6 +296,7 @@
     <string name="lock_pin_not_set">App PIN is not set</string>
     <string name="lock_forgot_pin">Forgot PIN?</string>
     <string name="lock_relogin">Sign in again</string>
+    <string name="lock_cannot_sign_in">Can\'t sign in?</string>
     <string name="lock_prompt_title">Confirm your identity</string>
     <string name="lock_error_cancelled">Confirmation cancelled. Verify your identity to continue.</string>
     <string name="lock_error_biometric_failed">Biometric authentication failed. Try again.</string>

@@ -297,6 +297,7 @@
     <string name="lock_pin_not_set">PIN приложения не установлен</string>
     <string name="lock_forgot_pin">Забыли PIN?</string>
     <string name="lock_relogin">Войти заново</string>
+    <string name="lock_cannot_sign_in">Не могу войти</string>
     <string name="lock_prompt_title">Подтвердите вход</string>
     <string name="lock_error_cancelled">Вход отменён. Подтвердите личность, чтобы продолжить.</string>
     <string name="lock_error_biometric_failed">Ошибка биометрической аутентификации. Попробуйте ещё раз.</string>

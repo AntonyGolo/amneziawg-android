@@ -188,6 +188,24 @@ object GoloAiAccount {
         postJson("$base/api/auth/resend-verification", body, null)
     }
 
+    /** Отправляет код восстановления пароля на email аккаунта. */
+    fun requestPasswordReset(context: Context, serverUrl: String, identifier: String) {
+        val base = serverUrl.trim().trimEnd('/')
+        val body = JSONObject().put("identifier", identifier.trim()).toString()
+        postJson("$base/api/auth/password-reset/request", body, null)
+    }
+
+    /** Подтверждает код из письма и задаёт новый пароль. Все старые сессии отзываются сервером. */
+    fun resetPassword(context: Context, serverUrl: String, identifier: String, code: String, newPassword: String) {
+        val base = serverUrl.trim().trimEnd('/')
+        val body = JSONObject()
+            .put("identifier", identifier.trim())
+            .put("code", code.trim())
+            .put("newPassword", newPassword)
+            .toString()
+        postJson("$base/api/auth/password-reset/verify", body, null)
+    }
+
     data class LoginResult(val token: String, val username: String, val role: String, val permissions: List<String>)
     data class VpnKeyResult(val config: String, val name: String, val address: String, val publicKey: String)
 
