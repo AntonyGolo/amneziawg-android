@@ -16,6 +16,9 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28"
         tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <uses-feature
         android:name="android.hardware.touchscreen"
@@ -94,6 +97,36 @@
             android:exported="false" />
 
         <activity
+            android:name=".activity.AiChatActivity"
+            android:label="AI-помощник"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.ContactsActivity"
+            android:label="Контакты"
+            android:parentActivityName=".activity.AiChatActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.ProfileActivity"
+            android:label="Профиль"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.BookmarksActivity"
+            android:label="Закладки"
+            android:parentActivityName=".activity.AiChatActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.ArticlesActivity"
+            android:label="Статьи"
+            android:parentActivityName=".activity.AiChatActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".activity.LockActivity"
             android:label="Подтвердите вход"
             android:excludeFromRecents="true"
@@ -103,6 +136,12 @@
         <activity
             android:name=".activity.DashboardActivity"
             android:label="Dashboard"
+            android:parentActivityName=".activity.AccountActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.ServerMonitorActivity"
+            android:label="Server Monitor"
             android:parentActivityName=".activity.AccountActivity"
             android:exported="false" />
 
@@ -182,6 +221,12 @@
             android:name=".activity.RouterConsoleActivity"
             android:label="SSH-консоль"
             android:parentActivityName=".activity.RouterDetailActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".activity.DiagnosticsActivity"
+            android:label="Диагностика DPI"
+            android:parentActivityName=".activity.MainActivity"
             android:exported="false" />
 
         <activity

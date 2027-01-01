@@ -45,13 +45,55 @@ object MenuItems {
         add(
             MenuEntry(
                 "routers", "Роутеры", "Локальная привязка и доступ из любой сети",
-                R.drawable.ic_router, RoutersActivity::class.java
+                R.drawable.ic_router, RoutersActivity::class.java,
+                listOf("routers:access")
+            )
+        )
+        add(
+            MenuEntry(
+                "diagnostics", "Диагностика DPI", "Проверка блокировок оператора",
+                R.drawable.ic_router, DiagnosticsActivity::class.java
             )
         )
         add(
             MenuEntry(
                 "account", "Аккаунт", "Вход, подписка и VPN-ключ",
                 R.drawable.ic_account, AccountActivity::class.java
+            )
+        )
+        add(
+            MenuEntry(
+                "ai", "AI-помощник", "Вопросы по площадке и поддержка",
+                R.drawable.ic_menu_ai, AiChatActivity::class.java,
+                listOf("ai:access")
+            )
+        )
+        add(
+            MenuEntry(
+                "contacts", "Контакты", "Справочник и быстрый переход в поддержку",
+                R.drawable.ic_menu_contacts, ContactsActivity::class.java,
+                listOf("contacts:access")
+            )
+        )
+        add(
+            MenuEntry(
+                "profile", "Профиль", "Данные аккаунта и статус",
+                R.drawable.ic_menu_profile, ProfileActivity::class.java,
+                listOf("profile:access")
+            )
+        )
+        add(
+            MenuEntry(
+                "bookmarks", "Закладки", "Сохранённые ответы ИИ",
+                R.drawable.ic_menu_bookmarks, BookmarksActivity::class.java,
+                listOf("bookmarks:access")
+            )
+        )
+        add(
+            MenuEntry(
+                "articles", "Статьи", "База знаний GOLOAi",
+                R.drawable.ic_menu_articles, ArticlesActivity::class.java,
+                listOf("articles:access")
             )
         )
         add(
@@ -65,6 +107,13 @@ object MenuItems {
                 "dashboard", "Dashboard", "Сводка по серверу и клиентам",
                 R.drawable.ic_menu_dashboard, DashboardActivity::class.java,
                 listOf("dashboard:view")
+            )
+        )
+        add(
+            MenuEntry(
+                "server_monitor", "Server Monitor", "Нагрузка сервера и процессы",
+                R.drawable.ic_menu_server, ServerMonitorActivity::class.java,
+                listOf("server:monitor")
             )
         )
         add(

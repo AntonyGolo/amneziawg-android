@@ -371,6 +371,8 @@ class AccountActivity : SiteBaseActivity() {
                 if (message.contains("Email not verified", ignoreCase = true)) {
                     showEmailVerification(username, "Email не подтверждён. Введите 6-значный код из письма, отправленного на $username.")
                     refreshStatus("Требуется подтверждение email")
+                } else if (message.contains("Account awaiting verification", ignoreCase = true)) {
+                    refreshStatus("Аккаунт ожидает проверки администратором")
                 } else {
                     refreshStatus("Ошибка входа: $message")
                 }
@@ -602,8 +604,13 @@ class AccountActivity : SiteBaseActivity() {
                 val result = withContext(Dispatchers.IO) {
                     GoloAiAccount.verifyEmail(this@AccountActivity, server, identifier, code)
                 }
-                completeLogin(result.username, server)
-                Toast.makeText(this@AccountActivity, "Email подтверждён", Toast.LENGTH_SHORT).show()
+                if (result == null) {
+                    refreshStatus("Email подтверждён. Аккаунт ожидает проверки администратором")
+                    Toast.makeText(this@AccountActivity, "Аккаунт ожидает проверки администратором", Toast.LENGTH_LONG).show()
+                } else {
+                    completeLogin(result.username, server)
+                    Toast.makeText(this@AccountActivity, "Email подтверждён", Toast.LENGTH_SHORT).show()
+                }
             } catch (e: Throwable) {
                 refreshStatus("Ошибка подтверждения: ${e.message ?: "неизвестная ошибка"}")
             } finally {

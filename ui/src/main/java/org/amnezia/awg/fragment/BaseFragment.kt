@@ -24,7 +24,10 @@ import org.amnezia.awg.databinding.TunnelDetailFragmentBinding
 import org.amnezia.awg.databinding.TunnelListItemBinding
 import org.amnezia.awg.model.ObservableTunnel
 import org.amnezia.awg.util.ErrorMessages
+import org.amnezia.awg.util.GoloAiVpnSync
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Base class for fragments that need to know the currently-selected tunnel. Only does anything when
@@ -91,6 +94,9 @@ abstract class BaseFragment : Fragment(), OnSelectedTunnelChangedListener {
         val activity = activity ?: return
         activity.lifecycleScope.launch {
             try {
+                if (checked) {
+                    withContext(Dispatchers.IO) { runCatching { GoloAiVpnSync.sync(activity) } }
+                }
                 tunnel.setStateAsync(Tunnel.State.of(checked))
             } catch (e: Throwable) {
                 val error = ErrorMessages[e]

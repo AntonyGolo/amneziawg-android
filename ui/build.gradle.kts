@@ -17,6 +17,13 @@ android {
         dataBinding = true
         viewBinding = true
     }
+    packaging {
+        jniLibs {
+            // Распаковывать нативные библиотеки в nativeLibraryDir: оттуда
+            // можно запускать z2k-detect (libz2k_detect.so) через ProcessBuilder.
+            useLegacyPackaging = true
+        }
+    }
     namespace = pkg
     defaultConfig {
         applicationId = pkg

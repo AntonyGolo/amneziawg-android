@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_chat_new_vec">
+    <target
+        android:name="bubble"
+        android:animation="@animator/chat_new_draw" />
+    <target
+        android:name="sparkle"
+        android:animation="@animator/chat_new_sparkle" />
+</animated-vector>

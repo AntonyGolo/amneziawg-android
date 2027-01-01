@@ -400,3 +400,31 @@ https://github.com/AntonyGolo/amneziawg-android/actions/workflows/build.yml
 ```
 
 Не включать в handoff-файлы пароли, API keys, signing secrets или содержимое `.env`.
+
+## Диагностика DPI (z2k-detect на устройстве)
+
+Новый экран `ui/src/main/java/org/amnezia/awg/activity/DiagnosticsActivity.kt` (пункт меню
+«Диагностика DPI» в `MenuItems.kt`) — проверяет с устройства (точка зрения мобильного
+оператора), режет ли соединение и каким способом, и подбирает приём обхода.
+
+- Бинарник `z2k-detect` (Go, pure Go, статический) лежит в
+  `ui/src/main/jniLibs/arm64-v8a/libz2k_detect.so` и `…/armeabi-v7a/libz2k_detect.so`.
+  Имя `lib*.so` нужно, чтобы Android распаковал его в `nativeLibraryDir`, откуда разрешён
+  `exec`; из app-data на Android 10+ запуск заблокирован.
+- В `ui/build.gradle.kts` включено `packaging.jniLibs.useLegacyPackaging = true`, чтобы
+  нативные библиотеки распаковывались (а не читались из APK).
+- Обёртка `ui/src/main/java/org/amnezia/awg/z2k/Z2kDetect.kt`: `classify(ctx, target, hello)`
+  запускает `libz2k_detect.so classify -json -hello <modern|legacy|both> <host[:port]>`,
+  парсит JSON-`Result` (`verdict`, `reason`, `strategy`, `duration`, `notes`, `response`).
+  Цель валидируется regex `^[a-zA-Z0-9.-]+(:[0-9]{1,5})?$` (порт 1–65535).
+- `DiagnosticsActivity` — экран в стиле `SiteBaseActivity` (программный UI, без Data Binding):
+  поле домена (по умолчанию `www.youtube.com`), выбор `hello` (modern/legacy/both),
+  кнопка «Проверить», вердикт-бейдж, приём обхода и сырой JSON.
+- `DiagnosticsActivity` объявлена в `AndroidManifest.xml` (`exported="false"`,
+  parent `MainActivity`).
+
+Проверка: `./gradlew :ui:compileDebugKotlin` проходит; `mergeDebugJniLibFolders` кладёт
+`libz2k_detect.so` для arm64-v8a и armeabi-v7a. Полный APK собирается в GitHub Actions
+(`ubuntu-latest`); локально на Windows нативный билд `tunnel` падает из-за `flock`/`cc`
+в Makefile — это ограничение Windows-окружения, не кода.
+

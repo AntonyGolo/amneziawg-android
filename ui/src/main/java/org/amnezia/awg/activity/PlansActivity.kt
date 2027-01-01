@@ -1007,7 +1007,8 @@ class PlansActivity : AppCompatActivity() {
             "settings:edit" to "Настройки",
             "stats:view" to "Статистика",
             "files:download" to "Скачивание файлов",
-            "vms:access" to "VM"
+            "vms:access" to "VM",
+            "server:monitor" to "Мониторинг сервера"
         )
     }
 }

@@ -107,8 +107,13 @@ object GoloAiAccount {
         return result
     }
 
+    /**
+     * Права всегда берутся из актуального набора, полученного с сервера (логин / /api/auth/me).
+     * Обход через роль «admin» намеренно убран: сервер сам выдаёт админу полный список прав,
+     * поэтому «залипшая» локальная роль больше не открывает разделы сверх тарифа пользователя.
+     */
     fun hasPermission(context: Context, permission: String): Boolean =
-        getRole(context) == "admin" || getPermissions(context).contains(permission)
+        getPermissions(context).contains(permission)
 
     fun isAdmin(context: Context): Boolean = getRole(context) == "admin"
 
@@ -133,6 +138,8 @@ object GoloAiAccount {
         prefs(context).edit()
             .remove(KEY_TOKEN)
             .remove(KEY_USERNAME)
+            // Явно сбрасываем роль и права, чтобы «залипшая» роль admin
+            // не давала доступ к разделам сверх тарифа следующего пользователя.
             .remove(KEY_ROLE)
             .remove(KEY_PERMISSIONS)
             .apply()
@@ -160,6 +167,7 @@ object GoloAiAccount {
             .put("username", username)
             .put("email", email)
             .put("password", password)
+            .put("deviceId", GoloAiUpdater.deviceId(context))
             .toString()
         val root = postJson("$base/api/auth/register", body, null)
         val data = root.optJSONObject("data") ?: root
@@ -174,10 +182,14 @@ object GoloAiAccount {
         return RegisterOutcome.Success(result)
     }
 
-    fun verifyEmail(context: Context, serverUrl: String, identifier: String, code: String): LoginResult {
+    /** Возвращает null, если email подтверждён, но аккаунт ещё ждёт проверки администратором. */
+    fun verifyEmail(context: Context, serverUrl: String, identifier: String, code: String): LoginResult? {
         val base = serverUrl.trim().trimEnd('/')
         val body = JSONObject().put("identifier", identifier).put("code", code).toString()
-        val result = toLoginResult(postJson("$base/api/auth/verify-email", body, null), identifier)
+        val root = postJson("$base/api/auth/verify-email", body, null)
+        val data = root.optJSONObject("data") ?: root
+        if (data.optBoolean("requiresAdminVerification", false)) return null
+        val result = toLoginResult(root, identifier)
         save(context, base, result.token, result.username, result.role, result.permissions)
         return result
     }
@@ -336,11 +348,33 @@ object GoloAiAccount {
         return root.optJSONObject("data") ?: JSONObject()
     }
 
+    fun fetchProfile(context: Context): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val root = getJson("$base/api/users/me", token)
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun searchKnowledgeBase(context: Context, query: String): JSONArray {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val url = if (query.isBlank()) "$base/api/ai/kb" else "$base/api/ai/kb/search?q=${java.net.URLEncoder.encode(query, "UTF-8")}"
+        val root = getJson(url, token)
+        return root.optJSONArray("data") ?: JSONArray()
+    }
+
     fun fetchDashboard(context: Context): JSONObject {
         val base = getServerUrl(context)
         val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
         val root = getJson("$base/api/dashboard", token)
         return root.optJSONObject("data") ?: throw IllegalStateException(root.optString("error", "Сервер не вернул данные дашборда"))
+    }
+
+    fun fetchServerMetrics(context: Context): JSONObject {
+        val base = getServerUrl(context)
+        val token = getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
+        val root = getJson("$base/api/server/metrics/live", token)
+        return root.optJSONObject("data") ?: throw IllegalStateException(root.optString("error", "Сервер не вернул метрики"))
     }
 
     // ---- VPN Panel ----
@@ -788,19 +822,151 @@ object GoloAiAccount {
         return root.optJSONObject("data") ?: JSONObject()
     }
 
+    // ---- AI-помощник ----
+
+    fun fetchAiStatus(context: Context): JSONObject {
+        val root = requestJson("GET", "${getServerUrl(context)}/api/ai/status", tokenOrThrow(context), null)
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun listAiConversations(context: Context): JSONArray {
+        val root = requestJson("GET", "${getServerUrl(context)}/api/ai/conversations", tokenOrThrow(context), null)
+        return root.optJSONArray("data") ?: JSONArray()
+    }
+
+    fun getAiConversation(context: Context, id: Long): JSONObject {
+        val root = requestJson("GET", "${getServerUrl(context)}/api/ai/conversations/$id", tokenOrThrow(context), null)
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun createAiConversation(context: Context, title: String = "Новый диалог"): JSONObject {
+        val root = requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/ai/conversations",
+            tokenOrThrow(context),
+            JSONObject().put("title", title).toString()
+        )
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun deleteAiConversation(context: Context, id: Long): JSONObject {
+        val root = requestJson("DELETE", "${getServerUrl(context)}/api/ai/conversations/$id", tokenOrThrow(context), null)
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    /** Отправка сообщения в чат ИИ. Ответ может идти долго (агентный цикл), таймаут 180 с. */
+    fun sendAiChat(
+        context: Context,
+        message: String,
+        conversationId: Long?,
+        attachmentIds: List<Long> = emptyList(),
+    ): JSONObject {
+        val body = JSONObject()
+            .put("message", message)
+            .put("stream", false)
+        if (conversationId != null && conversationId > 0) body.put("conversationId", conversationId)
+        if (attachmentIds.isNotEmpty()) {
+            val ids = JSONArray()
+            attachmentIds.forEach { ids.put(it) }
+            body.put("attachmentIds", ids)
+        }
+        val root = requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/ai/chat",
+            tokenOrThrow(context),
+            body.toString(),
+            channel = "app",
+            readTimeoutMs = 180_000,
+        )
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    /** Загружает файл-вложение для чата ИИ (multipart, поле "file"). */
+    fun uploadAiFile(context: Context, fileName: String, bytes: ByteArray, mimeType: String): JSONObject {
+        val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').ifEmpty { "file" }
+        val boundary = "----goloaiBoundary${System.currentTimeMillis()}"
+        val out = java.io.ByteArrayOutputStream()
+        fun write(text: String) = out.write(text.toByteArray(Charsets.UTF_8))
+        write("--$boundary\r\n")
+        write("Content-Disposition: form-data; name=\"file\"; filename=\"$safeName\"\r\n")
+        write("Content-Type: $mimeType\r\n\r\n")
+        out.write(bytes)
+        write("\r\n--$boundary--\r\n")
+        val root = requestMultipart(
+            "${getServerUrl(context)}/api/ai/uploads",
+            out.toByteArray(),
+            "multipart/form-data; boundary=$boundary",
+            tokenOrThrow(context),
+        )
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    /** Скачивает байты файла-вложения (для предпросмотра изображений). */
+    fun fetchAiAttachmentBytes(context: Context, attachmentId: Long): ByteArray {
+        val conn = (URL("${getServerUrl(context)}/api/ai/uploads/$attachmentId/file").openConnection() as HttpURLConnection)
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 15000
+        conn.readTimeout = 60000
+        val token = getToken(context)
+        if (!token.isNullOrEmpty()) conn.setRequestProperty("Authorization", "Bearer $token")
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+            val msg = runCatching { JSONObject(text).optString("error", text.take(200)) }.getOrNull().orEmpty()
+            throw IllegalStateException(msg.ifEmpty { "HTTP $code" })
+        }
+        return conn.inputStream.use { it.readBytes() }
+    }
+
+    fun postAiFeedback(context: Context, messageId: Long, rating: Int, comment: String = ""): JSONObject {
+        val body = JSONObject().put("rating", rating)
+        if (comment.isNotEmpty()) body.put("comment", comment)
+        val root = requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/ai/messages/$messageId/feedback",
+            tokenOrThrow(context),
+            body.toString()
+        )
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun escalateAiConversation(context: Context, id: Long): JSONObject {
+        val root = requestJson(
+            "POST",
+            "${getServerUrl(context)}/api/ai/conversations/$id/escalate",
+            tokenOrThrow(context),
+            "{}"
+        )
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
+    fun fetchTelegramLinkStatus(context: Context): JSONObject {
+        val root = requestJson("GET", "${getServerUrl(context)}/api/ai/telegram/status", tokenOrThrow(context), null)
+        return root.optJSONObject("data") ?: JSONObject()
+    }
+
     private fun tokenOrThrow(context: Context): String =
         getToken(context) ?: throw IllegalStateException("Сначала войдите в аккаунт")
 
     private fun encodeKey(publicKey: String): String =
         URLEncoder.encode(publicKey, "UTF-8").replace("+", "%20")
 
-    private fun requestJson(method: String, url: String, token: String?, body: String?): JSONObject {
+    private fun requestJson(
+        method: String,
+        url: String,
+        token: String?,
+        body: String?,
+        channel: String? = null,
+        readTimeoutMs: Int = 30_000,
+    ): JSONObject {
         val conn = (URL(url).openConnection() as HttpURLConnection)
         conn.requestMethod = method
         conn.connectTimeout = 15000
-        conn.readTimeout = 30000
+        conn.readTimeout = readTimeoutMs
         conn.setRequestProperty("Accept", "application/json")
         if (!token.isNullOrEmpty()) conn.setRequestProperty("Authorization", "Bearer $token")
+        if (!channel.isNullOrEmpty()) conn.setRequestProperty("X-Ai-Channel", channel)
         if (body != null) {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
@@ -811,6 +977,19 @@ object GoloAiAccount {
 
     private fun postJson(url: String, body: String, token: String?): JSONObject =
         requestJson("POST", url, token, body)
+
+    private fun requestMultipart(url: String, body: ByteArray, contentType: String, token: String): JSONObject {
+        val conn = (URL(url).openConnection() as HttpURLConnection)
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 20000
+        conn.readTimeout = 120000
+        conn.doOutput = true
+        conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("Content-Type", contentType)
+        if (!token.isNullOrEmpty()) conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.outputStream.use { it.write(body) }
+        return readResponse(conn)
+    }
 
     private fun getJson(url: String, token: String?): JSONObject =
         requestJson("GET", url, token, null)

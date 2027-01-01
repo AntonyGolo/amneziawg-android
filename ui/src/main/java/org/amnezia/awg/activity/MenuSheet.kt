@@ -21,7 +21,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.amnezia.awg.R
+import org.amnezia.awg.util.GoloAiAccount
 import org.amnezia.awg.util.GoloAiTheme
 
 /**
@@ -30,6 +35,23 @@ import org.amnezia.awg.util.GoloAiTheme
  */
 object MenuSheet {
     fun show(activity: AppCompatActivity) {
+        // Перед показом меню подтягиваем актуальные права с сервера, чтобы изменения
+        // (выданные админом) применялись сразу, а не после перезапуска приложения.
+        // Показ не блокируется: если сеть недоступна — меню откроется на закэшированных правах.
+        val token = GoloAiAccount.getToken(activity)
+        if (!token.isNullOrEmpty()) {
+            CoroutineScope(Dispatchers.Main).launch {
+                val refreshed = withContext(Dispatchers.IO) {
+                    runCatching { GoloAiAccount.isSessionValid(activity) }.getOrDefault(false)
+                }
+                if (!activity.isFinishing) renderSheet(activity)
+            }
+            return
+        }
+        renderSheet(activity)
+    }
+
+    private fun renderSheet(activity: AppCompatActivity) {
         val pal = GoloAiTheme.palette(activity)
         val density = activity.resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()

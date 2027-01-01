@@ -32,7 +32,7 @@ object GoloAiUpdater {
     private const val PREFS = "goloai_updater"
     private const val KEY_DEVICE_ID = "device_id"
 
-    private fun deviceId(context: Context): String {
+    fun deviceId(context: Context): String {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.getString(KEY_DEVICE_ID, null)?.let { return it }
         val androidId = runCatching {

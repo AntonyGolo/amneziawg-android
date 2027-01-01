@@ -28,6 +28,7 @@ import org.amnezia.awg.lock.AppLock
 import org.amnezia.awg.model.ObservableTunnel
 import org.amnezia.awg.util.GoloAiAccount
 import org.amnezia.awg.util.GoloAiUpdater
+import org.amnezia.awg.util.GoloAiVpnSync
 import java.io.File
 
 /**
@@ -81,6 +82,20 @@ class MainActivity : BaseActivity(), FragmentManager.OnBackStackChangedListener 
         onBackStackChanged()
         checkForAppUpdate()
         validateAccountSession()
+        syncVpnKey()
+    }
+
+    /** Тихо применяет актуальный ключ из аккаунта (например, после перевода на защиту 3.1). */
+    private fun syncVpnKey() {
+        if (GoloAiAccount.getToken(this).isNullOrEmpty()) return
+        lifecycleScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                runCatching { GoloAiVpnSync.sync(this@MainActivity) }.getOrDefault(false)
+            }
+            if (updated && !isFinishing && !isDestroyed) {
+                Toast.makeText(this@MainActivity, "VPN-ключ обновлён", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     /** Если сохранённый токен больше не принимается сервером — очищаем его и предлагаем войти заново. */
